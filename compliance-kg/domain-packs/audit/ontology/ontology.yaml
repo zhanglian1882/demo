@@ -1,67 +1,168 @@
-# 工程审计领域本体（第一阶段最小版本，仅用于契约登记与后续抽取对齐）
-ontologyVersion: 0.1.0
+# 工程审计领域本体（第二阶段：本体契约 + 质量闸门 + 融合）
+#
+# 结构说明：
+# - profile: project  项目对象（审计业务实体，参与质量闸门与融合）
+# - profile: document 文档抽取的提及实体（解析流水线的确定性抽取结果）
+# - properties      属性定义：dataType / required / enumValues / pattern / minValue / maxValue
+# - businessKey     业务键；businessKeyPattern 为编号格式约束
+# - relationTypes   关系端点类型与基数（ONE_TO_ONE / ONE_TO_MANY / MANY_TO_ONE / MANY_TO_MANY）
+# - constraints     约束登记：RANGE/PATTERN/ENUM 由属性校验执行，EXPRESSION 仅登记
+ontologyVersion: 0.2.0
 domainPack: audit
 entityTypes:
   - name: Project
     displayName: 审计项目
+    profile: project
     businessKey: projectNo
-    requiredProperties: [projectName, projectType]
+    businessKeyPattern: "^PRJ-[0-9]{4}-[0-9]{3}$"
+    properties:
+      - { name: projectNo, dataType: STRING, required: true, pattern: "^PRJ-[0-9]{4}-[0-9]{3}$" }
+      - { name: projectName, dataType: STRING, required: true }
+      - { name: projectType, dataType: ENUM, required: true, enumValues: [施工, 货物, 服务, 监理] }
+      - { name: projectAmount, dataType: AMOUNT, required: false, minValue: 0 }
   - name: Tender
     displayName: 招标
+    profile: project
     businessKey: tenderNo
-    requiredProperties: [tenderMode, publishDate]
+    businessKeyPattern: "^TND-[0-9]{4}-[0-9]{3}$"
+    properties:
+      - { name: tenderNo, dataType: STRING, required: true, pattern: "^TND-[0-9]{4}-[0-9]{3}$" }
+      - { name: tenderMode, dataType: ENUM, required: true, enumValues: [OPEN, INVITED, NEGOTIATED] }
+      - { name: publishDate, dataType: DATE, required: true }
+      - { name: controlPrice, dataType: AMOUNT, required: false, minValue: 0 }
   - name: Bid
     displayName: 投标
+    profile: project
     businessKey: bidNo
-    requiredProperties: [bidderName, bidAmount]
+    businessKeyPattern: "^BID-[0-9]{4}-[0-9]{3}$"
+    properties:
+      - { name: bidNo, dataType: STRING, required: true, pattern: "^BID-[0-9]{4}-[0-9]{3}$" }
+      - { name: bidderName, dataType: STRING, required: true }
+      - { name: bidAmount, dataType: AMOUNT, required: true, minValue: 0 }
+      - { name: bondAmount, dataType: AMOUNT, required: false, minValue: 0 }
+      - { name: validityDays, dataType: INTEGER, required: false, minValue: 1 }
   - name: Award
     displayName: 定标
+    profile: project
     businessKey: awardNo
-    requiredProperties: [winnerName, awardAmount]
+    businessKeyPattern: "^AWD-[0-9]{4}-[0-9]{3}$"
+    properties:
+      - { name: awardNo, dataType: STRING, required: true, pattern: "^AWD-[0-9]{4}-[0-9]{3}$" }
+      - { name: winnerName, dataType: STRING, required: true }
+      - { name: awardAmount, dataType: AMOUNT, required: true, minValue: 0 }
+      - { name: noticeDate, dataType: DATE, required: false }
   - name: Contract
     displayName: 合同
+    profile: project
     businessKey: contractNo
-    requiredProperties: [partyA, partyB, contractAmount]
+    businessKeyPattern: "^CT-[0-9]{4}-[0-9]{3}$"
+    properties:
+      - { name: contractNo, dataType: STRING, required: true, pattern: "^CT-[0-9]{4}-[0-9]{3}$" }
+      - { name: partyA, dataType: STRING, required: true }
+      - { name: partyB, dataType: STRING, required: true }
+      - { name: contractAmount, dataType: AMOUNT, required: true, minValue: 0 }
+      - { name: signDate, dataType: DATE, required: false }
   - name: Acceptance
     displayName: 验收
+    profile: project
     businessKey: acceptanceNo
-    requiredProperties: [acceptanceDate, acceptanceResult]
+    businessKeyPattern: "^ACC-[0-9]{4}-[0-9]{3}$"
+    properties:
+      - { name: acceptanceNo, dataType: STRING, required: true, pattern: "^ACC-[0-9]{4}-[0-9]{3}$" }
+      - { name: acceptanceDate, dataType: DATE, required: true }
+      - { name: acceptanceResult, dataType: ENUM, required: true, enumValues: [PASS, FAIL, CONDITIONAL] }
   - name: Payment
     displayName: 支付
+    profile: project
     businessKey: paymentNo
-    requiredProperties: [paymentAmount, paymentDate]
+    businessKeyPattern: "^PAY-[0-9]{4}-[0-9]{3}$"
+    properties:
+      - { name: paymentNo, dataType: STRING, required: true, pattern: "^PAY-[0-9]{4}-[0-9]{3}$" }
+      - { name: paymentAmount, dataType: AMOUNT, required: true, minValue: 0 }
+      - { name: paymentDate, dataType: DATE, required: true }
+      - { name: contractKey, dataType: STRING, required: false }
+  - name: Invoice
+    displayName: 发票
+    profile: project
+    businessKey: invoiceNo
+    properties:
+      - { name: invoiceNo, dataType: STRING, required: true }
+      - { name: invoiceAmount, dataType: AMOUNT, required: true, minValue: 0 }
+      - { name: contractKey, dataType: STRING, required: false }
   - name: Subject
     displayName: 主体
+    profile: project
     businessKey: unifiedSocialCreditCode
-    requiredProperties: [subjectName]
+    businessKeyPattern: "^[0-9A-HJ-NPQRTUWXY]{2}[0-9]{6}[0-9A-HJ-NPQRTUWXY]{10}$"
+    properties:
+      - name: unifiedSocialCreditCode
+        dataType: CODE
+        required: true
+        pattern: "^[0-9A-HJ-NPQRTUWXY]{2}[0-9]{6}[0-9A-HJ-NPQRTUWXY]{10}$"
+      - { name: subjectName, dataType: STRING, required: true }
+  # ---- 文档级提及实体（规则抽取直接产出，质量闸门按同一套契约校验）----
+  - { name: CLAUSE, displayName: 条款, profile: document, businessKey: clauseNo, properties: [{ name: clauseNo, dataType: STRING, required: true }, { name: clauseNoValue, dataType: STRING, required: false }] }
+  - name: REGULATION
+    displayName: 法规名称提及
+    profile: document
+    businessKey: value
+    properties:
+      - { name: value, dataType: STRING, required: true }
+  - name: CLAUSE_REF
+    displayName: 条款引用提及
+    profile: document
+    businessKey: value
+    properties:
+      - { name: value, dataType: STRING, required: true }
+  - name: SUBJECT
+    displayName: 主体提及
+    profile: document
+    businessKey: value
+    properties:
+      - { name: value, dataType: STRING, required: true }
+  - name: AMOUNT
+    displayName: 金额提及
+    profile: document
+    businessKey: value
+    properties:
+      - { name: value, dataType: STRING, required: true }
+  - name: DATE
+    displayName: 日期提及
+    profile: document
+    businessKey: value
+    properties:
+      - { name: value, dataType: STRING, required: true }
+  - name: OBLIGATION
+    displayName: 义务表述
+    profile: document
+    businessKey: value
+    properties:
+      - { name: value, dataType: STRING, required: true }
+  - name: PROHIBITION
+    displayName: 禁止表述
+    profile: document
+    businessKey: value
+    properties:
+      - { name: value, dataType: STRING, required: true }
 relationTypes:
-  - name: BIDS_FOR
-    displayName: 投标对象
-    source: Bid
-    target: Tender
-  - name: AWARDED_TO
-    displayName: 中标主体
-    source: Award
-    target: Subject
-  - name: SIGNS
-    displayName: 签订合同
-    source: Subject
-    target: Contract
-  - name: ACCEPTS
-    displayName: 验收对应合同
-    source: Acceptance
-    target: Contract
-  - name: PAYS
-    displayName: 支付对应合同
-    source: Payment
-    target: Contract
+  - { name: BIDS_FOR, displayName: 投标对象, source: Bid, target: Tender, cardinality: MANY_TO_ONE }
+  - { name: AWARDED_TO, displayName: 中标主体, source: Award, target: Subject, cardinality: MANY_TO_ONE }
+  - { name: SIGNS, displayName: 签订合同, source: Subject, target: Contract, cardinality: ONE_TO_MANY }
+  - { name: ACCEPTS, displayName: 验收对应合同, source: Acceptance, target: Contract, cardinality: MANY_TO_ONE }
+  - { name: PAYS, displayName: 支付对应合同, source: Payment, target: Contract, cardinality: MANY_TO_ONE }
+  - { name: INVOICES, displayName: 合同对应发票, source: Contract, target: Invoice, cardinality: ONE_TO_MANY }
+  - { name: CITES_REGULATION, displayName: 条款引用法规, source: CLAUSE, target: REGULATION, cardinality: MANY_TO_MANY }
+  - { name: REFERENCES_CLAUSE, displayName: 条款内部引用, source: CLAUSE, target: CLAUSE_REF, cardinality: MANY_TO_MANY }
+  - { name: SPECIFIES_AMOUNT, displayName: 条款规定金额, source: CLAUSE, target: AMOUNT, cardinality: MANY_TO_MANY }
+  - { name: SPECIFIES_DATE, displayName: 条款规定日期, source: CLAUSE, target: DATE, cardinality: MANY_TO_MANY }
+  - { name: MENTIONS_SUBJECT, displayName: 条款提及主体, source: CLAUSE, target: SUBJECT, cardinality: MANY_TO_MANY }
+  - { name: HAS_OBLIGATION, displayName: 条款规定义务, source: CLAUSE, target: OBLIGATION, cardinality: MANY_TO_MANY }
+  - { name: PROHIBITS, displayName: 条款作出禁止, source: CLAUSE, target: PROHIBITION, cardinality: MANY_TO_MANY }
 constraints:
-  - id: ck_bid_amount_positive
-    target: Bid
-    expression: bidAmount > 0
-  - id: ck_payment_not_exceed_contract
-    target: Payment
-    expression: paymentAmount <= Contract.contractAmount
+  - { id: ck_bid_amount_positive, target: Bid, kind: RANGE, field: bidAmount, expression: "bidAmount > 0", severity: ERROR, message: 投标报价必须大于 0 }
+  - { id: ck_payment_not_exceed_contract, target: Payment, kind: EXPRESSION, expression: "paymentAmount <= Contract.contractAmount", severity: WARNING, message: 支付金额不应超过合同金额 }
+  - { id: ck_contract_parties_required, target: Contract, kind: REQUIRED, field: partyA, severity: ERROR, message: 合同必须登记甲方 }
+  - { id: ck_bid_no_format, target: Bid, kind: PATTERN, field: bidNo, expression: "^BID-[0-9]{4}-[0-9]{3}$", severity: ERROR, message: 投标编号格式为 BID-YYYY-NNN }
 
 # 规则字段白名单：规则 DSL 只能引用下列字段（按对象类型分组）。
 # 校验器与规则引擎都以此为准；新增字段先改这里，再改规则。
@@ -94,4 +195,3 @@ ruleFields:
     - payment.amount
     - payment.contractKey
     - contract.amount
-

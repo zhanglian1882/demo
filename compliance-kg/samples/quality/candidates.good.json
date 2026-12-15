@@ -1,0 +1,197 @@
+{
+  "sourceName": "样例-可通过质量闸门的候选集",
+  "note": "自拟样例（非真实项目数据）：字段完整、日期/金额/枚举/编号合法；用于验证通过后的强标识归并、名称规范化、三元组去重与冲突标记。",
+  "clauses": [
+    "第一条",
+    "第二条",
+    "第三条",
+    "第四条",
+    "第五条",
+    "第六条",
+    "第七条",
+    "第八条",
+    "第九条",
+    "第十条"
+  ],
+  "entities": [
+    {
+      "id": "E1",
+      "entityType": "Project",
+      "entityKey": "PRJ-2024-001",
+      "label": "PRJ-2024-001",
+      "properties": {
+        "projectName": "示例工程采购项目",
+        "projectType": "施工"
+      },
+      "clauseNo": "第一条"
+    },
+    {
+      "id": "E2",
+      "entityType": "Tender",
+      "entityKey": "TND-2024-001",
+      "label": "TND-2024-001",
+      "properties": {
+        "tenderMode": "OPEN",
+        "publishDate": "2024-03-01",
+        "controlPrice": 1500000
+      },
+      "clauseNo": "第二条"
+    },
+    {
+      "id": "E3",
+      "entityType": "Tender",
+      "entityKey": "TND-2024-002",
+      "label": "TND-2024-002",
+      "properties": {
+        "tenderMode": "INVITED",
+        "publishDate": "2024-03-05"
+      },
+      "clauseNo": "第二条"
+    },
+    {
+      "id": "E4",
+      "entityType": "Bid",
+      "entityKey": "BID-2024-001",
+      "label": "BID-2024-001",
+      "properties": {
+        "bidderName": "上海示例建设有限公司",
+        "bidAmount": 1200000,
+        "bondAmount": 24000,
+        "validityDays": 90
+      },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "E5",
+      "entityType": "Bid",
+      "entityKey": "BID-2024-002",
+      "label": "BID-2024-002",
+      "properties": {
+        "bidderName": "上海示例建设有限公司",
+        "bidAmount": 980000,
+        "bondAmount": 19600
+      },
+      "clauseNo": "第五条"
+    },
+    {
+      "id": "E6",
+      "entityType": "Subject",
+      "entityKey": "SUBJ-001",
+      "label": "上海示例建设有限公司",
+      "properties": {
+        "subjectName": "上海示例建设有限公司",
+        "unifiedSocialCreditCode": "91310000MA1K35Q00X"
+      },
+      "clauseNo": "第一条"
+    },
+    {
+      "id": "E7",
+      "entityType": "Subject",
+      "entityKey": "SUBJ-002",
+      "label": "示例建设（简称）",
+      "properties": {
+        "subjectName": "示例建设（简称）",
+        "unifiedSocialCreditCode": "91310000MA1K35Q00X"
+      },
+      "clauseNo": "第二条"
+    },
+    {
+      "id": "E8",
+      "entityType": "Subject",
+      "entityKey": "SUBJ-003",
+      "label": "上海示例建设有限公司。",
+      "properties": {
+        "subjectName": "上海示例建设有限公司。",
+        "unifiedSocialCreditCode": "91310000MA1K35Q00Y"
+      },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "E9",
+      "entityType": "Subject",
+      "entityKey": "SUBJ-004",
+      "label": "上海示例建设工程有限公司",
+      "properties": {
+        "subjectName": "上海示例建设工程有限公司",
+        "unifiedSocialCreditCode": "91310000MA1K35Q00W"
+      },
+      "clauseNo": "第四条"
+    },
+    {
+      "id": "E10",
+      "entityType": "Award",
+      "entityKey": "AWD-2024-001",
+      "label": "AWD-2024-001",
+      "properties": {
+        "winnerName": "上海示例建设有限公司",
+        "awardAmount": 1200000,
+        "noticeDate": "2024-03-08"
+      },
+      "clauseNo": "第六条"
+    },
+    {
+      "id": "E11",
+      "entityType": "Contract",
+      "entityKey": "CT-2024-001",
+      "label": "CT-2024-001",
+      "properties": {
+        "partyA": "示例工程采购项目",
+        "partyB": "上海示例建设有限公司",
+        "contractAmount": 1200000,
+        "signDate": "2024-03-10"
+      },
+      "clauseNo": "第七条"
+    }
+  ],
+  "triples": [
+    {
+      "id": "T1",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Tender", "key": "TND-2024-001" },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "T2",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Tender", "key": "TND-2024-001" },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "T3",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Tender", "key": "TND-2024-002" },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "T4",
+      "subject": { "type": "Bid", "key": "BID-2024-002" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Tender", "key": "TND-2024-002" },
+      "clauseNo": "第五条"
+    },
+    {
+      "id": "T5",
+      "subject": { "type": "Award", "key": "AWD-2024-001" },
+      "predicate": "AWARDED_TO",
+      "object": { "type": "Subject", "key": "SUBJ-001" },
+      "clauseNo": "第六条"
+    },
+    {
+      "id": "T6",
+      "subject": { "type": "Subject", "key": "SUBJ-001" },
+      "predicate": "SIGNS",
+      "object": { "type": "Contract", "key": "CT-2024-001" },
+      "clauseNo": "第七条"
+    },
+    {
+      "id": "T7",
+      "subject": { "type": "Subject", "key": "SUBJ-002" },
+      "predicate": "SIGNS",
+      "object": { "type": "Contract", "key": "CT-2024-001" },
+      "clauseNo": "第七条"
+    }
+  ]
+}

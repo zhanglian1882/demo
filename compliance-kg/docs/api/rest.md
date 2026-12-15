@@ -333,7 +333,114 @@ documentId=<已有文档 ID>   # 可选：作为新版本追加
 `CHANGE_SET_APPLY_FAILED`（500，整体回滚）、`CHANGE_SET_NOT_APPLIED`（409）、
 `SNAPSHOT_MISSING`（409）、`DIFF_ALREADY_REVIEWED`（409）。
 
-## 13. 尚未提供的接口
+## 13. 本体、质量闸门与融合（第五阶段）
 
-复核、报告与导出、模型筛查与融合、受控图查询模板仍未实现，本阶段不提供占位实现。
+### 13.1 本体
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/ontologies/from-domain-pack` | 从 `domain-packs/{pack}/ontology/ontology.yaml` 登记本体；`{"domainPack":"audit","status":"published"}` |
+| POST | `/v1/ontologies` | 登记/发布本体定义（JSON 与 ontology.yaml 同构）；发布前与上一已发布版本做兼容检查 |
+| GET | `/v1/ontologies?domainPack=audit` | 本体版本列表 |
+| GET | `/v1/ontologies/{versionId}` | 详情：entityTypes / propertyDefinitions / relationTypes / constraints |
+
+发布响应中的 `compatibility`：
+
+```json
+{
+  "compatible": false,
+  "baseline": "0.2.0",
+  "breaking": [{"code": "PROPERTY_REMOVED", "path": "Bid.bondAmount", "message": "字段被删除"}],
+  "warnings": [],
+  "added": [],
+  "removed": []
+}
+```
+
+不兼容时返回 `409 ONTOLOGY_INCOMPATIBLE`，`error.details` 即上面的兼容性结论。
+
+### 13.2 质量闸门与构建批次
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/v1/quality/samples/{bad|good}` | 读取内置样例候选集（自拟数据） |
+| POST | `/v1/projects/{projectId}/quality/precheck` | 质量预检：不落库、不写图，直接返回报告 |
+| POST | `/v1/projects/{projectId}/build-batches` | 创建构建批次：校验 + 融合；BLOCKED 不写图，PASSED 投影后 PROJECTED |
+| GET | `/v1/projects/{projectId}/build-batches?status&documentId` | 批次列表 |
+| GET | `/v1/build-batches/{batchId}` | 批次详情 + 最新报告（含报告历史） |
+| GET | `/v1/build-batches/{batchId}/report` | 最新质量报告（逐条问题、定位、修复建议） |
+| POST | `/v1/build-batches/{batchId}/rerun` | 修复后重跑（仅 BLOCKED / FAILED），报告 attempt+1 |
+| GET | `/v1/projects/{projectId}/fusion/candidates?status&candidateType&batchId` | 融合候选（ENTITY_MERGE / TRIPLE_CONFLICT） |
+| POST | `/v1/fusion-candidates/{candidateId}/approve` | 批准合并/确认冲突：`{"reason":"..."}` |
+| POST | `/v1/fusion-candidates/{candidateId}/reject` | 驳回：`{"reason":"..."}` |
+| GET | `/v1/projects/{projectId}/fusion/merges?entityType&canonicalKey` | 实体合并记录与别名 |
+
+候选集请求体（`CandidateSetIn`）：
+
+```json
+{
+  "sourceName": "样例-可通过",
+  "documentId": "可选，传了会读取该文档版本的条款索引",
+  "versionId": "可选",
+  "clauses": ["第一条", {"clauseId": "...", "clauseNo": "第二条", "page": 1}],
+  "entities": [{
+    "id": "E1", "entityType": "Bid", "entityKey": "BID-2024-001",
+    "label": "BID-2024-001",
+    "properties": {"bidderName": "上海示例建设有限公司", "bidAmount": 1200000},
+    "clauseNo": "第三条"
+  }],
+  "triples": [{
+    "id": "T1",
+    "subject": {"type": "Bid", "key": "BID-2024-001"},
+    "predicate": "BIDS_FOR",
+    "object": {"type": "Tender", "key": "TND-2024-001"},
+    "clauseNo": "第三条"
+  }]
+}
+```
+
+质量报告结构：
+
+```json
+{
+  "status": "BLOCKED",
+  "errorCount": 14,
+  "warningCount": 1,
+  "issueCount": 15,
+  "summary": {
+    "entityCandidates": 6, "tripleCandidates": 7,
+    "byCategory": {"CONSISTENCY": 9, "COMPLETENESS": 2, "FORMAT": 4},
+    "byCode": {"DANGLING_CLAUSE_REF": 2, "INVALID_DATE": 1}
+  },
+  "issues": [{
+    "category": "FORMAT", "errorCode": "INVALID_DATE", "severity": "ERROR",
+    "message": "实体 TND-2024-001 的属性 publishDate 不是合法日期: '2024-02-30'",
+    "suggestion": "使用 YYYY-MM-DD 格式，并确认日期真实存在（如 2 月 30 日非法）",
+    "candidateIndex": 2, "candidateKind": "ENTITY",
+    "entityType": "Tender", "entityKey": "TND-2024-001", "field": "publishDate",
+    "locator": {"documentId": null, "versionId": null, "clauseNo": "第四条", "page": null}
+  }]
+}
+```
+
+错误码：
+
+| 类别 | 错误码 |
+|---|---|
+| 一致性 CONSISTENCY | `DANGLING_CLAUSE_REF`、`MISSING_RELATION_ENDPOINT`、`WRONG_ENDPOINT_TYPE`、`SELF_LOOP`、`DUPLICATE_ID`、`UNKNOWN_ENTITY_TYPE`、`UNKNOWN_RELATION_TYPE`、`CARDINALITY_VIOLATION`（WARNING） |
+| 完整性 COMPLETENESS | `MISSING_REQUIRED_PROPERTY`、`MISSING_BUSINESS_KEY`、`MISSING_ENDPOINT` |
+| 格式 FORMAT | `INVALID_DATE`、`INVALID_AMOUNT`、`INVALID_DATATYPE`、`INVALID_ENUM`、`INVALID_CODE` |
+
+批次状态：`RECEIVED` → `BLOCKED`（拒入，不写图）或 `PASSED` → `PROJECTED`；写库/投影异常为 `FAILED`。
+解析流水线（`ingestion.pipeline`）在质量闸门失败时：版本 `parseStatus=BLOCKED`，
+任务 `FAILED`，错误信息以 `QUALITY_GATE_BLOCKED` 开头并带批次/报告 ID。
+
+融合统计（`batch.summary.fusion`）包含 `entityCountBefore/After`、
+`tripleCountBefore/After`、`duplicateTriplesRemoved`、`mergeGroups`、`aliasCount`、
+`pendingReviewCandidates`、`conflictCandidates`、`conflictTriples`、`similarityMethod`。
+
+## 14. 尚未提供的接口
+
+复核、报告与导出、模型筛查与结果融合仍未实现，本阶段不提供占位实现。
 OpenSearch 只写 `index_outbox` 占位，未接入真实索引服务。
+第五阶段只做**规则抽取结果**的质量闸门与融合，模型抽取与向量候选仅保留接口。

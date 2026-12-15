@@ -1,12 +1,14 @@
-# compliance-kg · 通用合规知识图谱与审计筛查平台（第一至第四阶段）
+# compliance-kg · 通用合规知识图谱与审计筛查平台（第一至第五阶段）
 
 第一阶段（Task 1「项目骨架与领域包契约」）+ 第二阶段（Task 2「文档接入到图谱投影的最小闭环」）+
 第三阶段（Task 4 前 4 步「规则 DSL 与规则引擎」）+
-第四阶段（Task 4 Step 5 / 动态更新流程「条款比对、影响分析、变更集、快照与回退」）的可运行实现：
+第四阶段（Task 4 Step 5 / 动态更新流程「条款比对、影响分析、变更集、快照与回退」）+
+第五阶段（Task 3「本体、抽取、融合与质量闸门」）的可运行实现：
 模块化单体 API + 异步 Worker + Vue3 控制台，落地多租户正本模型、统一任务状态机、领域包契约与版本锁定、
-文档上传 → 解析 → 条款树 → 规则抽取 → 图谱投影 → 页面查看、
+文档上传 → 解析 → 条款树 → 规则抽取 → **质量闸门 → 融合** → 图谱投影 → 页面查看、
 规则 DSL → 校验/冲突预检 → 规则版本 → 规则筛查 → Finding + 推理链 → 页面查看，
-以及版本比对 → 影响分析 → 变更集 → 图谱快照 → 应用/整体回退 → 页面查看。
+版本比对 → 影响分析 → 变更集 → 图谱快照 → 应用/整体回退 → 页面查看，
+以及本体版本兼容 → 批次校验（一致性/完整性/格式）→ 整批拒入 → 修复重跑 → 实体归并/冲突裁决 → 页面查看。
 
 > 本目录是新增内容，不与仓库根目录其他目录（`miniapp/`、`web/`、`backend/`、`docs/`）产生任何耦合。
 > 本阶段**不接入模型服务、不调用任何公网大模型**；所有结论以本地实际运行的 SQLite + memory 图桩为准。
@@ -35,13 +37,14 @@ compliance-kg/
 ├── packages/knowledge/      # compliance_knowledge：规则抽取、融合、图谱投影与子图
 ├── packages/rules/          # compliance_rules：规则 DSL、五算子、校验/冲突预检、规则引擎
 ├── packages/changes/        # compliance_changes：条款比对、影响分析、变更集、快照与回退
-├── samples/                 # 自拟样例（v1/v2 PDF/DOCX + 项目事实 project-facts.sample.json）
+├── packages/quality/        # compliance_quality：本体契约、质量闸门、融合、人工裁决
+├── samples/                 # 自拟样例（v1/v2 PDF/DOCX + 项目事实 + quality/bad/good 候选集）
 ├── domain-packs/audit/      # 首个领域包（审计）
 │   ├── manifest.yaml + manifest.lock.json
 │   ├── ontology/ rule-templates/ prompts/ screening-flow/ report-templates/
 ├── infra/
 │   ├── compose/             # PostgreSQL16 / Neo4j5 / Redis / MinIO / OpenSearch
-│   └── migrations/          # Alembic 迁移（0001_initial ~ 0004_changes_snapshots）
+│   └── migrations/          # Alembic 迁移（0001_initial ~ 0005_quality_fusion）
 ├── tests/{unit,integration}/ # 单元 + 集成测试
 └── docs/{architecture,api,operations,acceptance}/
 ```
@@ -482,7 +485,115 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 5. **变更集应用同步执行**：未走 202 任务队列；应用范围小、事务与快照回滚更直接。
 6. **未实现报告、复核、模型筛查**（Task 5/6）。
 
-## 9. 相关文档
+## 9. 第五阶段：本体、质量闸门与融合
+
+对应设计文档 Task 3 Step 1/3/4/6，位置在**规则抽取之后、写实体/三元组与图谱之前**。
+新增包 `packages/quality/compliance_quality/`，迁移 `0005_quality_fusion`。
+
+### 9.1 本体约束最小实现
+
+`domain-packs/audit/ontology/ontology.yaml`（`ontologyVersion: 0.2.0`）现在包含：
+
+- `entityTypes`：项目对象（Project/Tender/Bid/Award/Contract/Acceptance/Payment/Invoice/Subject）
+  与文档提及实体（CLAUSE/REGULATION/SUBJECT/AMOUNT/DATE/OBLIGATION/PROHIBITION 等，`profile: document`）；
+- 每个实体类型的 `properties`：`dataType`（STRING/INTEGER/DECIMAL/AMOUNT/DATE/DATETIME/ENUM/CODE/BOOLEAN）、
+  `required`、`enumValues`、`pattern`、`minValue/maxValue`；
+- `relationTypes`：`source` / `target` / `cardinality`（ONE_TO_ONE / ONE_TO_MANY / MANY_TO_ONE / MANY_TO_MANY）；
+- `constraints`：RANGE / PATTERN / ENUM 由属性校验执行，EXPRESSION 仅登记。
+
+本体版本写入 `ontology_versions` 及 `ontology_entity_types`、`ontology_property_definitions`、
+`ontology_relation_types`、`ontology_constraint_definitions`。发布时与上一已发布版本对比：
+
+| 变更 | 结论 |
+|---|---|
+| 新增实体/关系/可选字段、删除枚举值以外的新增枚举 | 通过 |
+| 删除实体/关系/字段、修改字段类型、可选改必填、删除枚举值、改业务键或关系端点 | 拒绝（409 `ONTOLOGY_INCOMPATIBLE`） |
+
+### 9.2 质量闸门与批次
+
+`POST /v1/projects/{id}/build-batches` 与解析流水线共用 `evaluate_batch`：
+
+1. **一致性**：悬空条款引用、关系端点不存在、关系端点类型错误、自环、重复 ID、
+   未知实体/关系类型、基数冲突（WARNING）；
+2. **完整性**：必填属性缺失、业务键缺失、三元组端点缺失；
+3. **格式**：日期真实性（`2024-02-30` 拒绝）、金额数值与下限、枚举值、编号正则。
+
+每条问题输出 `errorCode`、`candidateIndex`、`candidateKind`、实体/谓词、字段、定位
+（`documentId/versionId/clauseId/clauseNo/page/bbox`）与修复建议。任何 ERROR 都让批次 `BLOCKED`：
+不写 `entities`、`extracted_triples` 与图；修复后 `POST /v1/build-batches/{id}/rerun` 可在同一批次上重跑，
+报告 `attempt` 递增，通过后投影为 `PROJECTED`。
+
+解析流水线（`ingestion.pipeline`）接入闸门后：失败时版本 `parseStatus=BLOCKED`、任务 `FAILED`，
+错误信息以 `QUALITY_GATE_BLOCKED` 开头并带批次/报告 ID；条款正本与质量报告保留，便于定位后重跑。
+
+### 9.3 融合与人工裁决
+
+- 名称规范化：NFKC 全半角、casefold、去空白、去标点；
+- 强标识归并：同类型 + 业务键 / 统一社会信用代码 / 规范化名称（并查集，记录归并依据）；
+- 字符串相似度（`difflib`）：≥0.92 自动归并，0.75~0.92 进入 `PENDING` 人工裁决；
+  `EmbeddingProvider` 为后续向量候选的注入接口（本阶段不实现）；
+- 三元组去重：同一 `(subject, predicate, object)` 合并证据、置信度取最大；
+- 冲突检测：同主体同谓词不同客体**不覆盖**，两条都保留并标记 `conflict=true`，
+  同时生成 `TRIPLE_CONFLICT` 候选进入人工裁决；
+- 批准实体合并写入 `entity_aliases`（source=MANUAL）与 `entity_merge_records`；驳回只落裁决记录。
+
+### 9.4 新增接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/ontologies/from-domain-pack`、`/v1/ontologies` | 登记/发布本体（兼容检查） |
+| GET | `/v1/ontologies`、`/v1/ontologies/{id}` | 版本列表与详情 |
+| GET | `/v1/quality/samples/{bad|good}` | 内置问题/通过样例 |
+| POST | `/v1/projects/{id}/quality/precheck` | 质量预检（不落库、不写图） |
+| POST | `/v1/projects/{id}/build-batches` | 创建批次（校验 + 融合 + 通过后投影） |
+| GET | `/v1/projects/{id}/build-batches`、`/v1/build-batches/{id}` | 批次列表与详情 |
+| GET | `/v1/build-batches/{id}/report` | 最新质量报告（逐条问题与定位） |
+| POST | `/v1/build-batches/{id}/rerun` | 修复后重跑（BLOCKED/FAILED） |
+| GET | `/v1/projects/{id}/fusion/candidates` | 融合候选（实体合并 / 三元组冲突） |
+| POST | `/v1/fusion-candidates/{id}/approve`、`/reject` | 人工裁决 |
+| GET | `/v1/projects/{id}/fusion/merges` | 实体合并记录与别名查询 |
+
+### 9.5 前端
+
+- `/quality`「质量闸门」：候选集 JSON 预检/提交、内置 bad/good 样例、批次列表、
+  报告按一致性/完整性/格式分组、逐条定位（条款/候选索引/字段）与修复建议、修复后重跑；
+- `/fusion`「融合裁决」：候选列表（类型/相似度/依据/状态）、左右对比弹窗、批准/驳回、
+  实体合并记录与别名表。
+
+### 9.6 样例与实测结果（2026-12-15，本次执行环境）
+
+样例：`samples/quality/candidates.bad.json`（故意注入悬空引用、错误端点、缺字段、
+错误日期/金额/枚举、重复 ID、自环、未知关系与冲突）、`samples/quality/candidates.good.json`
+（含同 USCC 异名、同名词规范化、重复三元组与同主体不同客体冲突）。
+
+| 项 | 命令/方式 | 结果 |
+|---|---|---|
+| 全量测试 | `.venv/bin/python -m pytest -q` | **141 passed, 6 skipped**（跳过均为 Neo4j 集成用例，无 Docker/Java） |
+| 迁移 0005 | SQLite `alembic upgrade head` + PG 离线 DDL | 通过，新增 11 张表 |
+| 问题样例预检 | `POST /quality/precheck`（bad） | `BLOCKED`，14 个 ERROR / 1 个 WARNING，三类错误齐全 |
+| 问题样例批次 | `POST /build-batches`（bad） | `BLOCKED`，15 条问题（含 `DANGLING_CLAUSE_REF` 定位到「第九十九条」），未写图 |
+| 通过样例批次 | `POST /build-batches`（good） | `PROJECTED`；实体 11→9、三元组 7→5（去重 2）、冲突 1 组 2 条、待裁决 3 条 |
+| 人工裁决 | approve / reject | 批准 1 条 → 合并记录 + 别名；驳回 1 条冲突；合并记录 2、别名 3 |
+| 修复后重跑 | 同一批次 rerun（bad → good） | `BLOCKED → PROJECTED`，报告 attempt=[1,2] |
+| 本体发布 | 新增可选字段 0.2.1 / 删除字段 0.2.2 | 0.2.1 `201 compatible=true`；0.2.2 `409 ONTOLOGY_INCOMPATIBLE`（`PROPERTY_REMOVED`） |
+| 解析流水线 | 上传样例 PDF → Worker | 20 条款；批次 `PROJECTED`，59 实体/59 融合、39 三元组/39 融合；报告 `PASSED` |
+| 流水线阻断 | 测试注入悬空实体 | 版本 `BLOCKED`、任务 `FAILED`（`QUALITY_GATE_BLOCKED`）、无 Document/ProjectEntity 图节点 |
+| 跨租户 | 乙租户查甲的批次/报告/候选/裁决 | 列表 404、详情 404、裁决 404 |
+| 前端构建 | `npm run build`（vue-tsc + vite） | 通过 |
+| PostgreSQL / Neo4j 服务 | 真实实例 | **仍未启动**：本环境无 Docker；PG 只有离线 DDL + SQLite 等价执行，Neo4j 用例跳过 |
+
+### 9.7 已知限制（第五阶段）
+
+1. **未接入模型抽取与向量**：`EmbeddingProvider` 只是接口；相似度是字符串 `difflib`，
+   相似编号（如 BID-2024-001/BID-2024-002）也会进入低置信队列，需要人工驳回。
+2. **融合在批次内进行**：跨批次的实体对齐未做全局主数据；人工裁决更新别名/合并记录，
+   不回溯修改已投影的图节点，重新构建批次后生效。
+3. **约束表达式只登记不执行**：`EXPRESSION`（如支付不超过合同）仍由规则引擎覆盖；
+   RANGE/PATTERN/ENUM 由属性校验执行。
+4. **PostgreSQL / Neo4j 未在真实实例验证**：图投影只在 memory 桩上跑通。
+5. **质量报告按批次全量保存**：未做问题级忽略/白名单；重跑会新增一份报告而不是覆盖历史。
+
+## 10. 相关文档
 
 - [架构说明](docs/architecture/overview.md)
 - [接口清单](docs/api/rest.md)
@@ -492,3 +603,4 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 - [第二阶段验收记录](docs/acceptance/stage2.md)
 - [第三阶段验收记录](docs/acceptance/stage3.md)
 - [第四阶段验收记录](docs/acceptance/stage4.md)
+- [第五阶段验收记录](docs/acceptance/stage5.md)

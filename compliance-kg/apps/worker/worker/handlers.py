@@ -22,7 +22,11 @@ from compliance_core.repositories import (
     ProjectRepository,
 )
 from compliance_ingestion.objectstore import ObjectStore
-from compliance_ingestion.pipeline import PipelineError, run_pipeline
+from compliance_ingestion.pipeline import (
+    PipelineError,
+    QualityGateBlocked,
+    run_pipeline,
+)
 from compliance_rules.engine import run_screening
 
 
@@ -91,10 +95,29 @@ def handle_ingestion_pipeline(ctx: JobContext) -> dict[str, Any]:
         return run_pipeline(
             ctx.session, ctx.graph, ctx.store, tenant_id=tenant_id, document=document, version=version
         )
+    except QualityGateBlocked as exc:
+        # 质量闸门阻断是业务结论而不是环境故障：版本保留 BLOCKED，任务标记失败并带报告 ID
+        versions.mark(
+            version,
+            parse_status="BLOCKED",
+            error_message=f"QUALITY_GATE_BLOCKED: {exc}",
+        )
+        raise PipelineError(f"QUALITY_GATE_BLOCKED: {exc}") from exc
     except Exception as exc:
         versions.mark(
             version, parse_status="FAILED", error_message=f"{type(exc).__name__}: {exc}"
         )
+        # 质量闸门已通过但后续写库/投影失败时，批次不能停留在 PASSED
+        from compliance_core.repositories import BuildBatchRepository
+
+        batch_repo = BuildBatchRepository(ctx.session, tenant_id)
+        batch = batch_repo.latest_for_version(version.id)
+        if batch is not None and batch.status in {"RECEIVED", "PASSED"}:
+            batch_repo.update(
+                batch,
+                status="FAILED",
+                error_message=f"{type(exc).__name__}: {exc}",
+            )
         raise
 
 

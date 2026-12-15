@@ -1,0 +1,135 @@
+{
+  "sourceName": "样例-故意有问题的候选集",
+  "note": "自拟样例（非真实项目数据）：故意注入悬空条款引用、错误关系端点、缺字段、错误日期/金额/枚举、重复 ID 与冲突三元组，用于验证整批拒入与定位清单。",
+  "clauses": [
+    "第一条",
+    "第二条",
+    "第三条",
+    "第四条",
+    "第五条",
+    "第六条",
+    "第七条",
+    "第八条",
+    "第九条",
+    "第十条"
+  ],
+  "entities": [
+    {
+      "id": "E1",
+      "entityType": "Bid",
+      "entityKey": "BID-2024-001",
+      "label": "BID-2024-001",
+      "properties": {
+        "bidderName": "",
+        "bidAmount": "壹佰万元"
+      },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "E2",
+      "entityType": "Bid",
+      "entityKey": "BID-2024-001",
+      "label": "BID-2024-001（重复）",
+      "properties": {
+        "bidderName": "上海示例建设有限公司",
+        "bidAmount": 980000
+      },
+      "clauseNo": "第五条"
+    },
+    {
+      "id": "E3",
+      "entityType": "Tender",
+      "entityKey": "TND-2024-001",
+      "label": "TND-2024-001",
+      "properties": {
+        "tenderMode": "PUBLIC",
+        "publishDate": "2024-02-30"
+      },
+      "clauseNo": "第四条"
+    },
+    {
+      "id": "E4",
+      "entityType": "Tender",
+      "entityKey": "TND-2024-002",
+      "label": "TND-2024-002",
+      "properties": {
+        "tenderMode": "OPEN",
+        "publishDate": "2024-03-05"
+      },
+      "clauseNo": "第四条"
+    },
+    {
+      "id": "E5",
+      "entityType": "Subject",
+      "entityKey": "SUBJ-001",
+      "label": "上海示例建设有限公司",
+      "properties": {
+        "subjectName": "上海示例建设有限公司",
+        "unifiedSocialCreditCode": "91310000MA1K35Q00X"
+      },
+      "clauseNo": "第九十九条"
+    },
+    {
+      "id": "E6",
+      "entityType": "Contract",
+      "entityKey": "CT-2024-001",
+      "label": "CT-2024-001",
+      "properties": {
+        "partyA": "上海示例建设有限公司",
+        "contractAmount": -5
+      },
+      "clauseNo": "第六条"
+    }
+  ],
+  "triples": [
+    {
+      "id": "T1",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Tender", "key": "TND-2024-001" },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "T2",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Bid", "key": "BID-2024-001" },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "T3",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Subject", "key": "SUBJ-001" },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "T4",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Tender", "key": "TND-9999-999" },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "T5",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Tender", "key": "TND-2024-002" },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "T6",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "OWNS",
+      "object": { "type": "Tender", "key": "TND-2024-001" },
+      "clauseNo": "第三条"
+    },
+    {
+      "id": "T7",
+      "subject": { "type": "Bid", "key": "BID-2024-001" },
+      "predicate": "BIDS_FOR",
+      "object": { "type": "Tender", "key": "TND-2024-001" },
+      "clauseNo": "第九十九条"
+    }
+  ]
+}

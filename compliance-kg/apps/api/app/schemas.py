@@ -558,3 +558,199 @@ class ClauseDiffReviewOut(ClauseDiffOut):
     pass
 
 
+# ---- 本体 ---------------------------------------------------------
+class OntologyPublishIn(CamelModel):
+    domain_pack: str = Field(default="audit", max_length=64)
+    version: str = Field(min_length=1, max_length=32)
+    definition: dict[str, Any] = Field(description="本体定义（与 ontology.yaml 同构）")
+    status: str = Field(default="published", pattern="^(draft|published)$")
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class OntologyFromPackIn(CamelModel):
+    domain_pack: str = Field(default="audit", max_length=64)
+    status: str = Field(default="published", pattern="^(draft|published)$")
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class OntologyVersionOut(CamelModel):
+    id: str
+    domain_pack: str
+    version: str
+    status: str
+    checksum: str
+    compatibility: dict[str, Any] = Field(default_factory=dict)
+    note: str | None = None
+    published_at: datetime | None = None
+    created_at: datetime
+
+
+class OntologyVersionDetailOut(OntologyVersionOut):
+    definition: dict[str, Any] = Field(default_factory=dict)
+    entity_types: list[dict[str, Any]] = Field(default_factory=list)
+    property_definitions: list[dict[str, Any]] = Field(default_factory=list)
+    relation_types: list[dict[str, Any]] = Field(default_factory=list)
+    constraints: list[dict[str, Any]] = Field(default_factory=list)
+
+
+# ---- 质量闸门 / 构建批次 -----------------------------------------
+class CandidateSetIn(CamelModel):
+    source_name: str | None = Field(default=None, max_length=200)
+    document_id: str | None = None
+    version_id: str | None = None
+    clauses: list[Any] = Field(
+        default_factory=list,
+        description="条款定位索引：字符串条款号，或 {clauseId, clauseNo, page}",
+    )
+    entities: list[dict[str, Any]] = Field(default_factory=list)
+    triples: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ValidationIssueOut(CamelModel):
+    category: str
+    error_code: str
+    severity: str
+    message: str
+    suggestion: str
+    candidate_index: int | None = None
+    candidate_kind: str | None = None
+    entity_type: str | None = None
+    entity_key: str | None = None
+    predicate: str | None = None
+    field: str | None = None
+    locator: dict[str, Any] = Field(default_factory=dict)
+
+
+class ValidationReportOut(CamelModel):
+    id: str
+    batch_id: str | None
+    ontology_version_id: str | None
+    attempt: int
+    status: str
+    error_count: int
+    warning_count: int
+    issue_count: int
+    summary: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    issues: list[ValidationIssueOut] = Field(default_factory=list)
+
+
+class FusionStatsOut(CamelModel):
+    entity_count_before: int = 0
+    entity_count_after: int = 0
+    merge_groups: int = 0
+    merged_entities: int = 0
+    alias_count: int = 0
+    triple_count_before: int = 0
+    triple_count_after: int = 0
+    duplicate_triples_removed: int = 0
+    pending_review_candidates: int = 0
+    conflict_candidates: int = 0
+    conflict_triples: int = 0
+    similarity_method: str | None = None
+
+
+class QualityPrecheckOut(CamelModel):
+    status: str
+    ontology: dict[str, Any] = Field(default_factory=dict)
+    report: dict[str, Any] = Field(default_factory=dict)
+    fusion: dict[str, Any] | None = None
+
+
+class BuildBatchOut(CamelModel):
+    id: str
+    project_id: str
+    document_id: str | None
+    version_id: str | None
+    source: str
+    source_name: str | None
+    status: str
+    ontology_version_id: str | None
+    validation_report_id: str | None
+    job_id: str | None
+    candidate_count: int
+    entity_count: int
+    fused_entity_count: int
+    triple_count: int
+    fused_triple_count: int
+    summary: dict[str, Any] = Field(default_factory=dict)
+    error_message: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class BuildBatchDetailOut(BuildBatchOut):
+    report: ValidationReportOut | None = None
+    reports: list[ValidationReportOut] = Field(default_factory=list)
+    graph: dict[str, Any] = Field(default_factory=dict)
+
+
+class FusionCandidateOut(CamelModel):
+    id: str
+    project_id: str
+    batch_id: str | None
+    candidate_type: str
+    entity_type: str | None
+    left_key: str
+    left_label: str
+    left_payload: dict[str, Any] = Field(default_factory=dict)
+    right_key: str
+    right_label: str
+    right_payload: dict[str, Any] = Field(default_factory=dict)
+    predicate: str | None
+    similarity: float
+    match_reason: str
+    confidence: float
+    status: str
+    decided_by: str | None
+    decided_at: datetime | None
+    created_at: datetime
+
+
+class FusionDecisionIn(CamelModel):
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class FusionDecisionOut(CamelModel):
+    candidate_id: str
+    status: str
+    decision_id: str
+    merge_record_created: int = 0
+
+
+class EntityAliasOut(CamelModel):
+    id: str
+    project_id: str
+    entity_type: str
+    canonical_key: str
+    alias_value: str
+    normalized_alias: str
+    source: str
+    batch_id: str | None
+    decision_id: str | None
+    created_at: datetime
+
+
+class EntityMergeRecordOut(CamelModel):
+    id: str
+    project_id: str
+    entity_type: str
+    canonical_key: str
+    canonical_label: str
+    merged_count: int
+    merged_values: list[str] = Field(default_factory=list)
+    match_reason: str
+    batch_id: str | None
+    decision_id: str | None
+    status: str
+    created_at: datetime
+
+
+class EntityMergeDetailOut(CamelModel):
+    project_id: str
+    entity_type: str | None
+    canonical_key: str | None
+    merges: list[EntityMergeRecordOut] = Field(default_factory=list)
+    aliases: list[EntityAliasOut] = Field(default_factory=list)
+
+

@@ -42,6 +42,8 @@ onMounted(refresh)
       <nav class="app-nav">
         <router-link to="/">项目列表</router-link>
         <router-link to="/documents">文档与条款</router-link>
+        <router-link to="/quality">质量闸门</router-link>
+        <router-link to="/fusion">融合裁决</router-link>
         <router-link to="/rules">规则管理</router-link>
         <router-link to="/findings">筛查与疑点</router-link>
         <router-link to="/changes">版本变更</router-link>

@@ -12,6 +12,7 @@ from app.api import (
     health,
     jobs,
     projects,
+    quality,
     rules,
     tenants,
 )
@@ -27,5 +28,6 @@ api_router.include_router(rules.router)
 api_router.include_router(facts.router)
 api_router.include_router(findings.router)
 api_router.include_router(changes.router)
+api_router.include_router(quality.router)
 
 __all__ = ["api_router", "health"]

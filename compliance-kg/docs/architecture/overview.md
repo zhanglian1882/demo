@@ -211,7 +211,41 @@ DocumentVersion v1 / v2 ──▶ clause_diffs（五类差异，拆分/合并 ne
 - **历史结论只读**：`Finding`/`InferenceTrace` 不参与变更集写入，影响清单只标记“引用旧版本”。
 - **索引占位而非假成功**：OpenSearch 未接入时写 `index_outbox`，回退标记 REVERTED，不声称索引已更新。
 
-## 10. 与后续任务的衔接点
+## 10. 第五阶段新增组件：本体、质量闸门与融合
+
+```text
+Clause 正本 + 规则抽取（rule:v1）
+   │  ① 组装候选集：条款索引 + 实体候选 + 三元组候选
+   ▼
+compliance_quality.evaluate_batch
+   ├─ 本体约束：EntityType / PropertyDefinition / RelationType / ConstraintDefinition
+   ├─ 一致性：悬空条款引用、端点缺失、错误端点类型、自环、重复 ID、未知类型
+   ├─ 完整性：必填属性 / 业务键 / 端点缺失
+   ├─ 格式：日期、金额、枚举、编号（正则）
+   ▼
+ValidationReport（ERROR 整批拒入）──┬─ BLOCKED：只保留条款正本 + 批次 + 报告，不写实体/三元组/图
+                                   └─ PASSED
+                                        │  ② 融合：名称规范化 → 强标识归并 → 字符串相似候选
+                                        │           → 三元组去重 → 冲突标记（同 s/p 不同 o）
+                                        ▼
+                              fusion_candidates（PENDING，人工裁决）
+                              entity_aliases / entity_merge_records（自动归并）
+                                        │  ③ 写实体/三元组 + 文档投影 + ProjectEntity 批次投影
+                                        ▼
+                              build_batches=PROJECTED（图谱可用 build_batch_id 追溯）
+```
+
+关键取舍：
+
+- **闸门先于写图**：批次通过前不写 `entities` / `extracted_triples` / 图节点，避免脏数据进入派生层。
+- **本体是契约正本**：本体版本冻结完整定义（实体/属性/关系/约束），批次与报告引用具体版本；
+  发布时只允许“新增可选字段/新增类型”，删除字段、改类型、可选改必填一律拒绝。
+- **融合过程可解释**：自动归并记录依据（STRONG_ID / NORMALIZED_NAME / STRING_SIMILARITY），
+  低置信候选与三元组冲突进入人工裁决，不静默覆盖。
+- **图谱是派生视图**：批次投影节点带 `build_batch_id`；`memory` 桩与 Neo4j 共用 GraphStore 协议。
+- **无模型依赖**：名称规范化与字符串相似度完全确定性；`EmbeddingProvider` 只是接口占位。
+
+## 11. 与后续任务的衔接点
 
 | 后续任务 | 本阶段已预留的接口 |
 |---|---|

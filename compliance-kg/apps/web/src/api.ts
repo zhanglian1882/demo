@@ -433,6 +433,148 @@ export interface ChangeSetRollbackResult {
   findingsChanged: number
 }
 
+// ---- 本体 / 质量闸门 / 融合 ----
+export interface ValidationIssue {
+  category: 'CONSISTENCY' | 'COMPLETENESS' | 'FORMAT' | string
+  errorCode: string
+  severity: 'ERROR' | 'WARNING' | string
+  message: string
+  suggestion: string
+  candidateIndex: number | null
+  candidateKind: string | null
+  entityType: string | null
+  entityKey: string | null
+  predicate: string | null
+  field: string | null
+  locator: Record<string, unknown>
+}
+
+export interface ValidationReport {
+  id: string
+  batchId: string | null
+  ontologyVersionId: string | null
+  attempt: number
+  status: 'PASSED' | 'BLOCKED' | string
+  errorCount: number
+  warningCount: number
+  issueCount: number
+  summary: Record<string, unknown>
+  createdAt: string
+  issues: ValidationIssue[]
+}
+
+export interface BuildBatch {
+  id: string
+  projectId: string
+  documentId: string | null
+  versionId: string | null
+  source: string
+  sourceName: string | null
+  status: 'RECEIVED' | 'BLOCKED' | 'PASSED' | 'PROJECTED' | 'FAILED' | string
+  ontologyVersionId: string | null
+  validationReportId: string | null
+  jobId: string | null
+  candidateCount: number
+  entityCount: number
+  fusedEntityCount: number
+  tripleCount: number
+  fusedTripleCount: number
+  summary: Record<string, unknown>
+  errorMessage: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface BuildBatchDetail extends BuildBatch {
+  report: ValidationReport | null
+  reports: ValidationReport[]
+  graph: Record<string, unknown>
+}
+
+export interface QualityPrecheck {
+  status: 'PASSED' | 'BLOCKED' | string
+  ontology: Record<string, unknown>
+  report: Record<string, unknown>
+  fusion: Record<string, unknown> | null
+}
+
+export interface FusionCandidate {
+  id: string
+  projectId: string
+  batchId: string | null
+  candidateType: 'ENTITY_MERGE' | 'TRIPLE_CONFLICT' | string
+  entityType: string | null
+  leftKey: string
+  leftLabel: string
+  leftPayload: Record<string, unknown>
+  rightKey: string
+  rightLabel: string
+  rightPayload: Record<string, unknown>
+  predicate: string | null
+  similarity: number
+  matchReason: string
+  confidence: number
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | string
+  decidedBy: string | null
+  decidedAt: string | null
+  createdAt: string
+}
+
+export interface EntityAlias {
+  id: string
+  projectId: string
+  entityType: string
+  canonicalKey: string
+  aliasValue: string
+  normalizedAlias: string
+  source: string
+  batchId: string | null
+  decisionId: string | null
+  createdAt: string
+}
+
+export interface EntityMergeRecord {
+  id: string
+  projectId: string
+  entityType: string
+  canonicalKey: string
+  canonicalLabel: string
+  mergedCount: number
+  mergedValues: string[]
+  matchReason: string
+  batchId: string | null
+  decisionId: string | null
+  status: string
+  createdAt: string
+}
+
+export interface EntityMergeDetail {
+  projectId: string
+  entityType: string | null
+  canonicalKey: string | null
+  merges: EntityMergeRecord[]
+  aliases: EntityAlias[]
+}
+
+export interface OntologyVersion {
+  id: string
+  domainPack: string
+  version: string
+  status: string
+  checksum: string
+  compatibility: Record<string, unknown>
+  note: string | null
+  publishedAt: string | null
+  createdAt: string
+}
+
+export interface FusionDecisionResult {
+  candidateId: string
+  status: string
+  decisionId: string
+  mergeRecordCreated: number
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -716,4 +858,101 @@ export const api = {
       body: payload,
       tenantId,
     }),
+
+  // ---- 本体 / 质量闸门 / 融合 ----
+  listOntologies: (tenantId: string, domainPack = 'audit') =>
+    request<OntologyVersion[]>(
+      `/v1/ontologies?domainPack=${encodeURIComponent(domainPack)}`,
+      { tenantId },
+    ),
+  getQualitySample: (tenantId: string, name: 'bad' | 'good') =>
+    request<Record<string, unknown>>(`/v1/quality/samples/${name}`, { tenantId }),
+  precheckQuality: (
+    tenantId: string,
+    projectId: string,
+    payload: Record<string, unknown>,
+  ) =>
+    request<QualityPrecheck>(`/v1/projects/${projectId}/quality/precheck`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
+  createBuildBatch: (
+    tenantId: string,
+    projectId: string,
+    payload: Record<string, unknown>,
+  ) =>
+    request<BuildBatchDetail>(`/v1/projects/${projectId}/build-batches`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
+  listBuildBatches: (
+    tenantId: string,
+    projectId: string,
+    params: { status?: string; documentId?: string } = {},
+  ) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value) query.set(key, value)
+    })
+    return request<BuildBatch[]>(
+      `/v1/projects/${projectId}/build-batches${query.toString() ? `?${query}` : ''}`,
+      { tenantId },
+    )
+  },
+  getBuildBatch: (tenantId: string, batchId: string) =>
+    request<BuildBatchDetail>(`/v1/build-batches/${batchId}`, { tenantId }),
+  getBuildBatchReport: (tenantId: string, batchId: string) =>
+    request<ValidationReport>(`/v1/build-batches/${batchId}/report`, { tenantId }),
+  rerunBuildBatch: (
+    tenantId: string,
+    batchId: string,
+    payload: Record<string, unknown>,
+  ) =>
+    request<BuildBatchDetail>(`/v1/build-batches/${batchId}/rerun`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
+  listFusionCandidates: (
+    tenantId: string,
+    projectId: string,
+    params: { status?: string; candidateType?: string; batchId?: string } = {},
+  ) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value) query.set(key, value)
+    })
+    return request<FusionCandidate[]>(
+      `/v1/projects/${projectId}/fusion/candidates${query.toString() ? `?${query}` : ''}`,
+      { tenantId },
+    )
+  },
+  approveFusionCandidate: (tenantId: string, candidateId: string, reason?: string) =>
+    request<FusionDecisionResult>(`/v1/fusion-candidates/${candidateId}/approve`, {
+      method: 'POST',
+      body: { reason },
+      tenantId,
+    }),
+  rejectFusionCandidate: (tenantId: string, candidateId: string, reason?: string) =>
+    request<FusionDecisionResult>(`/v1/fusion-candidates/${candidateId}/reject`, {
+      method: 'POST',
+      body: { reason },
+      tenantId,
+    }),
+  listEntityMerges: (
+    tenantId: string,
+    projectId: string,
+    params: { entityType?: string; canonicalKey?: string } = {},
+  ) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value) query.set(key, value)
+    })
+    return request<EntityMergeDetail>(
+      `/v1/projects/${projectId}/fusion/merges${query.toString() ? `?${query}` : ''}`,
+      { tenantId },
+    )
+  },
 }

@@ -29,6 +29,15 @@ from compliance_core.repositories.documents import (
 )
 from compliance_core.repositories.jobs import JobRepository, JobQueue
 from compliance_core.repositories.projects import ProjectRepository
+from compliance_core.repositories.quality import (
+    BuildBatchRepository,
+    EntityAliasRepository,
+    EntityMergeRecordRepository,
+    FusionCandidateRepository,
+    FusionDecisionRepository,
+    OntologyRepository,
+    ValidationReportRepository,
+)
 from compliance_core.repositories.rules import (
     FindingRepository,
     InferenceTraceRepository,
@@ -40,6 +49,7 @@ from compliance_core.repositories.tenants import TenantRepository
 
 __all__ = [
     "AuditLogRepository",
+    "BuildBatchRepository",
     "ChangeSetItemRepository",
     "ChangeSetRepository",
     "ClauseDiffRepository",
@@ -47,13 +57,18 @@ __all__ = [
     "ClauseValidityRepository",
     "DocumentRepository",
     "DocumentVersionRepository",
+    "EntityAliasRepository",
+    "EntityMergeRecordRepository",
     "EntityRepository",
     "FindingRepository",
+    "FusionCandidateRepository",
+    "FusionDecisionRepository",
     "GraphSnapshotRepository",
     "IndexOutboxRepository",
     "InferenceTraceRepository",
     "JobQueue",
     "JobRepository",
+    "OntologyRepository",
     "ProjectFactRepository",
     "ProjectRepository",
     "RuleDefinitionRepository",
@@ -61,4 +76,5 @@ __all__ = [
     "TenantRepository",
     "TenantScopedRepository",
     "TripleRepository",
+    "ValidationReportRepository",
 ]

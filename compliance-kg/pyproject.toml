@@ -41,6 +41,7 @@ packages = [
     "compliance_knowledge",
     "compliance_rules",
     "compliance_changes",
+    "compliance_quality",
     "app",
     "app.api",
     "worker",
@@ -56,6 +57,7 @@ compliance_ingestion = "packages/ingestion/compliance_ingestion"
 compliance_knowledge = "packages/knowledge/compliance_knowledge"
 compliance_rules = "packages/rules/compliance_rules"
 compliance_changes = "packages/changes/compliance_changes"
+compliance_quality = "packages/quality/compliance_quality"
 app = "apps/api/app"
 "app.api" = "apps/api/app/api"
 worker = "apps/worker/worker"

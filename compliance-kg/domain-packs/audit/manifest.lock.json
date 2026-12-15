@@ -1,10 +1,10 @@
 {
-  "digest": "20bb76fb2da701b614510af09f20de75c7efc65cd1cf1cad535cd0154c124aab",
+  "digest": "4f6a3b72a3d30b74bd466c73eae4e568fe56c13fd2e8287da0125e71f37fb131",
   "files": [
     {
       "ref": "ontology/ontology.yaml",
-      "sha256": "946f7dd5be9ff4d3c212911bbcd303eb1d3bb400c360f409bbfaf1a072388ab4",
-      "size": 2571
+      "sha256": "132d0f0b32f5af63121e4a9208b95f16078cce7ba99f54d5b1aa7386a8f1ea68",
+      "size": 9378
     },
     {
       "ref": "rule-templates/bid-bond.yaml",
@@ -57,7 +57,7 @@
       "size": 934
     }
   ],
-  "lockedAt": "2026-12-15T07:56:36+00:00",
+  "lockedAt": "2026-12-15T08:54:34+00:00",
   "packId": "audit",
   "version": "0.3.0"
 }

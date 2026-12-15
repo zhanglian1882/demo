@@ -6,12 +6,16 @@ import GraphSmokeView from './views/GraphSmokeView.vue'
 import RulesView from './views/RulesView.vue'
 import FindingsView from './views/FindingsView.vue'
 import ChangesView from './views/ChangesView.vue'
+import QualityView from './views/QualityView.vue'
+import FusionView from './views/FusionView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'projects', component: ProjectsView, meta: { title: '项目列表' } },
     { path: '/documents', name: 'documents', component: DocumentsView, meta: { title: '文档与条款' } },
+    { path: '/quality', name: 'quality', component: QualityView, meta: { title: '质量闸门' } },
+    { path: '/fusion', name: 'fusion', component: FusionView, meta: { title: '融合裁决' } },
     { path: '/rules', name: 'rules', component: RulesView, meta: { title: '规则管理' } },
     { path: '/findings', name: 'findings', component: FindingsView, meta: { title: '规则筛查与疑点' } },
     { path: '/changes', name: 'changes', component: ChangesView, meta: { title: '版本对比与变更集' } },

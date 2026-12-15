@@ -17,6 +17,20 @@ from compliance_core.models.clause import Clause, Entity, ExtractedTriple
 from compliance_core.models.document import Document, DocumentVersion
 from compliance_core.models.job import Job
 from compliance_core.models.project import Project
+from compliance_core.models.quality import (
+    BuildBatch,
+    EntityAlias,
+    EntityMergeRecord,
+    FusionCandidate,
+    FusionDecision,
+    OntologyConstraintDefinition,
+    OntologyEntityType,
+    OntologyPropertyDefinition,
+    OntologyRelationType,
+    OntologyVersion,
+    ValidationIssue,
+    ValidationReport,
+)
 from compliance_core.models.rule import (
     Finding,
     InferenceTrace,
@@ -30,6 +44,7 @@ from compliance_core.models.user import User
 __all__ = [
     "AuditLog",
     "Base",
+    "BuildBatch",
     "ChangeSet",
     "ChangeSetItem",
     "Clause",
@@ -38,17 +53,28 @@ __all__ = [
     "Document",
     "DocumentVersion",
     "Entity",
+    "EntityAlias",
+    "EntityMergeRecord",
     "ExtractedTriple",
     "Finding",
+    "FusionCandidate",
+    "FusionDecision",
     "GraphSnapshot",
     "IndexOutbox",
     "InferenceTrace",
     "Job",
+    "OntologyConstraintDefinition",
+    "OntologyEntityType",
+    "OntologyPropertyDefinition",
+    "OntologyRelationType",
+    "OntologyVersion",
     "Project",
     "ProjectFact",
     "RuleDefinition",
     "RuleVersion",
     "Tenant",
     "User",
+    "ValidationIssue",
+    "ValidationReport",
     "utcnow",
 ]
