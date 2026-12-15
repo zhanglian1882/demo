@@ -44,6 +44,9 @@ onMounted(refresh)
         <router-link to="/documents">文档与条款</router-link>
         <router-link to="/search">混合检索</router-link>
         <router-link to="/screening">双引擎筛查</router-link>
+        <router-link to="/review">人工复核</router-link>
+        <router-link to="/reports">报告与导出</router-link>
+        <router-link to="/operations">运营统计</router-link>
         <router-link to="/quality">质量闸门</router-link>
         <router-link to="/fusion">融合裁决</router-link>
         <router-link to="/rules">规则管理</router-link>

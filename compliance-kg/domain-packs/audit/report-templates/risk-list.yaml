@@ -1,0 +1,79 @@
+# 风险清单模板：按风险等级排序，聚焦高发主体与条款出处
+templateId: audit.risk-list
+version: 1.0.0
+name: 风险清单
+reportType: RISK_LIST
+format: docx
+description: 按风险等级排序输出疑点，标注高发主体、复核结论与条款出处。
+variables:
+  - name: projectName
+    label: 项目名称
+    source: project.name
+  - name: projectCode
+    label: 项目编号
+    source: project.code
+  - name: generatedAt
+    label: 生成时间
+    source: report.generatedAt
+  - name: screeningDate
+    label: 筛查时间
+    source: screening.finishedAt
+  - name: rulePackageVersion
+    label: 规则版本
+    source: ruleVersions
+  - name: modelVersion
+    label: 模型版本
+    source: screening.providerName
+  - name: findingCount
+    label: 风险数量
+    source: summary.total
+  - name: riskDistribution
+    label: 风险分布
+    source: summary.byRisk
+  - name: reviewSummary
+    label: 复核情况
+    source: summary.review
+  - name: citationSummary
+    label: 引用校验
+    source: summary.citation
+sections:
+  - id: cover
+    type: cover
+    title: 项目风险清单
+    fields: [projectName, projectCode, generatedAt]
+  - id: basis
+    type: paragraphs
+    title: 编制说明
+    paragraphs:
+      - "本清单按风险等级从高到低排列，规则版本：{{rulePackageVersion}}。"
+      - "模型版本：{{modelVersion}}；筛查时间：{{screeningDate}}。"
+      - "共 {{findingCount}} 条风险，分布：{{riskDistribution}}。"
+  - id: summary
+    type: key_values
+    title: 风险汇总
+    fields: [findingCount, riskDistribution, reviewSummary, citationSummary]
+  - id: detail
+    type: table
+    title: 风险明细
+    rowsSource: findings
+    columns:
+      - {key: index, label: 序号, width: 0.9}
+      - {key: riskLevel, label: 风险, width: 1.3}
+      - {key: stage, label: 环节, width: 1.8}
+      - {key: objectType, label: 对象类型, width: 2.2}
+      - {key: objectKey, label: 高发主体, width: 3.0}
+      - {key: findingType, label: 风险类型, width: 3.4}
+      - {key: description, label: 风险描述, width: 6.0}
+      - {key: reviewConclusion, label: 复核结论, width: 2.2}
+      - {key: clauseSource, label: 条款出处, width: 5.0}
+      - {key: citationStatus, label: 引用校验, width: 1.8}
+  - id: appendix
+    type: paragraphs
+    title: 说明
+    paragraphs:
+      - "风险等级：严重 / 高 / 中 / 低；复核结论为误报的疑点不代表风险成立。"
+      - "正式导出前必须完成疑点复核与报告审批。"
+exportPolicy:
+  requireReviewedFindings: true
+  requireApproval: true
+  watermark: true

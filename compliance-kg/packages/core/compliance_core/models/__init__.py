@@ -38,6 +38,14 @@ from compliance_core.models.rule import (
     RuleDefinition,
     RuleVersion,
 )
+from compliance_core.models.report import (
+    Report,
+    ReportApproval,
+    ReportExport,
+    ReportVersion,
+    ReviewBatch,
+    ReviewRecord,
+)
 from compliance_core.models.retrieval import (
     CitationCheck,
     FusedFinding,
@@ -81,8 +89,14 @@ __all__ = [
     "OntologyVersion",
     "Project",
     "ProjectFact",
+    "Report",
+    "ReportApproval",
+    "ReportExport",
+    "ReportVersion",
     "RetrievalHit",
     "RetrievalRun",
+    "ReviewBatch",
+    "ReviewRecord",
     "RuleDefinition",
     "RuleVersion",
     "ScreeningRun",

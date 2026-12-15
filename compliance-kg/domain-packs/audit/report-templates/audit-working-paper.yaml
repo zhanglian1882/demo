@@ -1,0 +1,80 @@
+# 审计底稿模板：逐条保留疑点描述、规则依据、推理链与复核意见
+templateId: audit.working-paper
+version: 1.0.0
+name: 审计底稿
+reportType: AUDIT_WORKING_PAPER
+format: docx
+description: 记录审计程序、疑点依据、复核意见与责任人，作为审计工作底稿归档。
+variables:
+  - name: projectName
+    label: 项目名称
+    source: project.name
+  - name: projectCode
+    label: 项目编号
+    source: project.code
+  - name: generatedAt
+    label: 编制时间
+    source: report.generatedAt
+  - name: screeningDate
+    label: 筛查时间
+    source: screening.finishedAt
+  - name: rulePackageVersion
+    label: 规则版本
+    source: ruleVersions
+  - name: modelVersion
+    label: 模型版本
+    source: screening.providerName
+  - name: findingCount
+    label: 疑点数量
+    source: summary.total
+  - name: reviewSummary
+    label: 复核情况
+    source: summary.review
+  - name: citationSummary
+    label: 引用校验
+    source: summary.citation
+sections:
+  - id: cover
+    type: cover
+    title: 审计工作底稿
+    fields: [projectName, projectCode, generatedAt]
+  - id: procedure
+    type: paragraphs
+    title: 审计程序
+    paragraphs:
+      - "1. 依据规则版本 {{rulePackageVersion}} 执行合规筛查；模型版本：{{modelVersion}}。"
+      - "2. 对融合结论逐条核对条款原文、页码/段落坐标与引用校验结果。"
+      - "3. 复核人确认疑点成立或误报，并填写复核意见；未复核疑点不得正式导出。"
+      - "4. 筛查时间：{{screeningDate}}。"
+  - id: summary
+    type: key_values
+    title: 底稿摘要
+    fields: [findingCount, reviewSummary, citationSummary]
+  - id: detail
+    type: table
+    title: 疑点与复核记录
+    rowsSource: findings
+    columns:
+      - {key: index, label: 序号, width: 0.9}
+      - {key: stage, label: 环节, width: 1.8}
+      - {key: objectType, label: 对象类型, width: 2.0}
+      - {key: objectKey, label: 对象, width: 2.4}
+      - {key: findingType, label: 疑点类型, width: 3.0}
+      - {key: riskLevel, label: 风险, width: 1.2}
+      - {key: description, label: 疑点描述, width: 5.4}
+      - {key: reviewConclusion, label: 复核结论, width: 1.8}
+      - {key: reviewOpinion, label: 复核意见, width: 3.6}
+      - {key: legalBasisText, label: 规则依据, width: 4.4}
+      - {key: clauseSource, label: 条款出处, width: 4.4}
+      - {key: citationStatus, label: 引用校验, width: 1.6}
+      - {key: confidence, label: 置信度, width: 1.2}
+  - id: appendix
+    type: paragraphs
+    title: 底稿说明
+    paragraphs:
+      - "疑点描述与复核意见均来自系统正本，报告版本快照保存 SHA-256 指纹。"
+      - "引用校验失败（存在性/一致性/坐标）的证据不能作为放行依据。"
+exportPolicy:
+  requireReviewedFindings: true
+  requireApproval: true
+  watermark: true

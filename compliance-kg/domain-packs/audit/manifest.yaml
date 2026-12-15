@@ -1,5 +1,5 @@
 packId: audit
-version: 0.3.0
+version: 0.4.0
 displayName: 工程审计领域包
 description: 首个领域包，覆盖工程审计的招标、投标、定标、合同、验收、支付环节；第三阶段接入规则 DSL 与规则引擎。
 ontologyRef: ontology/ontology.yaml
@@ -16,6 +16,8 @@ promptRefs:
 screeningFlowRef: screening-flow/flow.yaml
 reportTemplateRefs:
   - report-templates/finding-report.yaml
+  - report-templates/audit-working-paper.yaml
+  - report-templates/risk-list.yaml
 metadata:
   owner: 审计领域包维护组
   stages:

@@ -1,5 +1,5 @@
 {
-  "digest": "4f6a3b72a3d30b74bd466c73eae4e568fe56c13fd2e8287da0125e71f37fb131",
+  "digest": "03a0c0551d39d4e87baa445043d098918ed81cb454d684670dadaa00350ed344",
   "files": [
     {
       "ref": "ontology/ontology.yaml",
@@ -53,11 +53,21 @@
     },
     {
       "ref": "report-templates/finding-report.yaml",
-      "sha256": "7ef7df7951fbf660b4e474b260fd0ff98a0798498f05af9e8d6084581cbb2ece",
-      "size": 934
+      "sha256": "5a3097bc7b9c450720189dd6d123f4f1d8c4867868fa304519b83bacc82a9620",
+      "size": 2634
+    },
+    {
+      "ref": "report-templates/audit-working-paper.yaml",
+      "sha256": "a59654f18a6ed8912ac8ba62d1cb80b7356565576a66cf87d764dae4d6cbfa0f",
+      "size": 2920
+    },
+    {
+      "ref": "report-templates/risk-list.yaml",
+      "sha256": "6983a0e7a4493d1b063dab06c20d9213b02dc63a125216fb10e544e4b46c334d",
+      "size": 2644
     }
   ],
-  "lockedAt": "2026-12-15T08:54:34+00:00",
+  "lockedAt": "2026-12-15T10:00:37+00:00",
   "packId": "audit",
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

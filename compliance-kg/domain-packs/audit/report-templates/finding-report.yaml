@@ -1,32 +1,80 @@
-# 疑点清单报告模板（第一阶段只登记结构，导出能力在 Task 6 实现）
-templateId: audit.finding-report
-version: 0.1.0
+# 疑点清单报告模板（第七阶段：变量绑定、复核结论与条款出处）
+templateId: audit.finding-list
+version: 1.0.0
+name: 审计疑点清单
+reportType: FINDING_LIST
 format: docx
+description: 按筛查运行输出疑点清单，逐条绑定复核结论、规则版本与条款出处。
 variables:
-  - projectName
-  - projectCode
-  - screeningDate
-  - rulePackageVersion
-  - modelVersion
-  - findings
+  - name: projectName
+    label: 项目名称
+    source: project.name
+  - name: projectCode
+    label: 项目编号
+    source: project.code
+  - name: generatedAt
+    label: 生成时间
+    source: report.generatedAt
+  - name: screeningDate
+    label: 筛查时间
+    source: screening.finishedAt
+  - name: rulePackageVersion
+    label: 规则版本
+    source: ruleVersions
+  - name: modelVersion
+    label: 模型版本
+    source: screening.providerName
+  - name: findingCount
+    label: 疑点数量
+    source: summary.total
+  - name: riskDistribution
+    label: 风险分布
+    source: summary.byRisk
+  - name: reviewSummary
+    label: 复核情况
+    source: summary.review
+  - name: citationSummary
+    label: 引用校验
+    source: summary.citation
 sections:
   - id: cover
-    title: 审计疑点筛查报告
-    fields: [projectName, projectCode, screeningDate]
+    type: cover
+    title: 审计疑点清单
+    fields: [projectName, projectCode, generatedAt]
   - id: basis
-    title: 筛查依据
-    description: 列明领域包版本、规则集版本与模型版本；三者必须与任务记录一致
+    type: paragraphs
+    title: 编制依据
+    paragraphs:
+      - "规则版本：{{rulePackageVersion}}"
+      - "模型版本：{{modelVersion}}"
+      - "筛查时间：{{screeningDate}}；引用校验：{{citationSummary}}"
   - id: summary
+    type: key_values
     title: 疑点汇总
-    fields: [findingCount, riskDistribution]
+    fields: [findingCount, riskDistribution, reviewSummary, citationSummary]
   - id: detail
+    type: table
     title: 疑点明细
-    table:
-      columns: [序号, 环节, 疑点类型, 风险等级, 依据条款, 原文位置, 复核结论]
+    rowsSource: findings
+    columns:
+      - {key: index, label: 序号, width: 1.0}
+      - {key: stage, label: 环节, width: 2.0}
+      - {key: objectType, label: 对象类型, width: 2.2}
+      - {key: objectKey, label: 对象, width: 2.6}
+      - {key: findingType, label: 疑点类型, width: 3.4}
+      - {key: riskLevel, label: 风险, width: 1.4}
+      - {key: description, label: 疑点描述, width: 6.0}
+      - {key: reviewConclusion, label: 复核结论, width: 2.2}
+      - {key: legalBasisText, label: 规则依据, width: 5.0}
+      - {key: clauseSource, label: 条款出处, width: 5.0}
+      - {key: citationStatus, label: 引用校验, width: 1.8}
   - id: appendix
+    type: paragraphs
     title: 附录
-    description: 证据摘录与坐标截图索引
+    paragraphs:
+      - "本报告由合规知识图谱平台生成；导出文件带水印与 SHA-256 指纹。"
+      - "未完成复核或审批的报告禁止正式导出。"
 exportPolicy:
   requireReviewedFindings: true
+  requireApproval: true
   watermark: true
-  auditExport: true

@@ -543,7 +543,117 @@ embeddingProvider/isModel/diagnostics`）。
 `DOCX_PARAGRAPH_OUT_OF_RANGE`、`DOCX_PARAGRAPH_MISMATCH`、`BBOX_UNEXPECTED_FOR_DOCX`。
 `accepted=false` 的证据不能作为放行依据，对应融合结论至少标为 `PARTIAL/REJECTED` 并进入人工复核。
 
-## 15. 尚未提供的接口
+## 15. 人工复核、报告、审批与导出（第七阶段）
 
-真实向量模型（BGE 等）、公网大模型、人工复核审批流、跨运行全局归并、报告导出仍未实现，
-本阶段不提供占位实现。OpenSearch 只写 `index_outbox` 占位，未接入真实索引服务。
+所有接口都要求 `X-Tenant-Id`；跨租户资源统一返回 404。
+
+### 15.1 复核工作台
+
+- `GET /v1/projects/{projectId}/review/items`
+  - 查询参数：`stage`、`riskLevel`、`reviewStatus`（`PENDING/CONFIRMED/FALSE_POSITIVE/NOT_REQUIRED`）、
+    `status`（融合状态）、`keyword`、`runId`、`requiresReview`、`limit`、`offset`。
+  - 返回融合结论列表，含 `reviewDecision`、`reviewDecisionLabel`、`reviewedBy/At`、
+    `ruleFindingIds`、`modelFindingIds`、`citationStatus` 与引擎状态。
+- `GET /v1/review/items/{fusedFindingId}`
+  - 聚合详情：`item`、`clauses`（条款正文 + `page`/`bbox`/`paragraphIndex` + 引文）、
+    `ruleFindings`、`ruleBasis`、`modelFindings`、`traces`（推理链步骤）、
+    `citationChecks`、`history`。
+  - `clauses[].resolved=false` 表示条款正本不存在或不属于当前项目。
+- `POST /v1/review/items/{fusedFindingId}/actions`
+
+  ```json
+  {"action": "CONFIRM", "opinion": "核对合同与凭证，疑点成立"}
+  ```
+
+  动作：`CONFIRM`、`FALSE_POSITIVE`、`SUPPLEMENT`、`REOPEN`。
+  误报与补充说明必须填写 `opinion`；只有已确认/已误报的疑点才能重新打开。
+  返回 `item` 与 `record`（`fromStatus → toStatus`、操作人、时间、意见）。
+- `POST /v1/projects/{projectId}/review/batch`
+
+  ```json
+  {"targetIds": ["..."], "action": "CONFIRM", "opinion": "批量确认：证据齐全"}
+  ```
+
+  返回 `succeededCount`、`skippedCount`、`skipped` 与逐条 `records`；
+  不属于当前项目/租户的目标计入 `skipped`，不会越权修改。
+- `GET /v1/projects/{projectId}/review/history`：复核留痕，支持 `action` 过滤。
+- `GET /v1/projects/{projectId}/review/summary`：待复核/确认/误报/规则命中概览。
+
+### 15.2 报告模板与报告
+
+- `GET /v1/report-templates?domainPack=audit`：返回模板 `templateId/version/reportType/
+  variables/sections/exportPolicy/digest`。
+- `POST /v1/projects/{projectId}/reports`
+
+  ```json
+  {"templateId": "audit.finding-list", "screeningRunId": "...", "title": "可选"}
+  ```
+
+  生成 `DRAFT` 报告与 v1 快照；`screeningRunId` 省略时取最近一次筛查运行。
+- `GET /v1/projects/{projectId}/reports`：报告台账，支持 `status/templateId/reportType`。
+- `GET /v1/reports/{reportId}`：详情，含 `versions`、`approvals`、`exports`、
+  `currentVersion.content`（章节/字段/表格行）与 `findingsSnapshot`。
+- `POST /v1/reports/{reportId}/versions`：按冻结模板重新生成，追加版本并回到 `DRAFT`。
+- `GET /v1/reports/{reportId}/versions`、`GET /v1/reports/{reportId}/versions/{versionId}`。
+- `GET /v1/reports/{reportId}/compare?fromVersionId=&toVersionId=`：
+  返回 `added`、`removed`、`conclusionChanges`（字段级 `from/to`）与摘要。
+
+### 15.3 复核与审批状态机
+
+- `POST /v1/reports/{reportId}/submit-review`：`DRAFT/REJECTED → PENDING_REVIEW`。
+- `POST /v1/reports/{reportId}/review`：`{"decision":"APPROVE|REJECT","opinion":"..."}`
+  → `REVIEWED` 或 `REJECTED`。
+- `POST /v1/reports/{reportId}/approve`：`{"decision":"APPROVE|REJECT","opinion":"..."}`
+  → `APPROVED` 或 `REJECTED`。
+
+驳回必须填写意见。未审批导出返回 `409 REPORT_NOT_APPROVED`；模板要求疑点全部复核时，
+存在 `PENDING` 快照会返回 `409 REPORT_FINDINGS_NOT_REVIEWED`；版本指纹不符返回
+`409 REPORT_VERSION_TAMPERED`。
+
+### 15.4 导出与下载
+
+- `POST /v1/reports/{reportId}/export`
+
+  ```json
+  {"format": "docx"}
+  ```
+
+  `format` 可为 `docx`、`xlsx`、`pdf`。成功返回导出记录：
+
+  ```json
+  {
+    "id": "...",
+    "format": "pdf",
+    "status": "SUCCEEDED",
+    "fileName": "...pdf",
+    "sizeBytes": 7978,
+    "sha256": "...",
+    "watermark": "内部资料 · 租户 ... · 报告 ... v2 · 2026-12-15T...",
+    "fontMode": "cid:STSong-Light",
+    "fontEmbedded": false,
+    "downloadUrl": "/v1/report-exports/{id}/download"
+  }
+  ```
+
+  PDF 中文字体不可用时返回 `503 REPORT_PDF_FONT_UNAVAILABLE`，同时写入
+  `status=UNAVAILABLE` 的导出记录；不会伪造成功。
+- `GET /v1/reports/{reportId}/exports`、`GET /v1/report-exports?projectId=...`：
+  导出台账，支持 `format/status` 过滤。
+- `GET /v1/report-exports/{exportId}/download`：校验租户与路径边界后返回文件。
+
+### 15.5 运营统计
+
+- `GET /v1/projects/{projectId}/operations/stats?runId=&topN=10`
+
+  返回 `definitions`（口径说明）、`totals`、`ruleHits.byRule`、`ruleFeedback`、
+  `distribution.byStage/byType/byRisk`、`highFrequencyEntities`、
+  `engineConsistency`、`citation`、`reviewRecords`。
+
+  口径：默认取最近一次筛查运行；规则命中按融合结论的 `ruleFindingIds` 去重；
+  误报率 = 误报 / 已复核（确认 + 误报）；一致性 = `ALIGNED` / 融合结论总数。
+
+## 16. 尚未提供的接口
+
+真实向量模型（BGE 等）、公网大模型、OpenSearch 真实索引仍未接入；
+跨运行全局归并与跨租户共享报告未实现。PDF 中文字体暂未嵌入（见 15.4），
+如需嵌入请通过 `PDF_CJK_FONT` 指定 TTF。

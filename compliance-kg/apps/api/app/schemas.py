@@ -947,3 +947,260 @@ class ScreeningRunDetailOut(ScreeningRunOut):
     fused_findings: list[FusedFindingOut] = Field(default_factory=list)
 
 
+# ---- 人工复核 -----------------------------------------------------
+class ReviewItemOut(CamelModel):
+    id: str
+    project_id: str
+    screening_run_id: str
+    job_id: str | None = None
+    stage: str | None = None
+    object_type: str
+    object_key: str
+    finding_type: str
+    risk_level: str
+    risk_label: str | None = None
+    description: str
+    confidence: float
+    status: str
+    incomplete: bool
+    requires_review: bool
+    review_status: str
+    review_decision: str
+    review_decision_label: str | None = None
+    review_note: str | None = None
+    reviewed_by: str | None = None
+    reviewed_at: datetime | None = None
+    conflict_level: str
+    engine_status: dict[str, Any] = Field(default_factory=dict)
+    citation_status: str
+    citation_summary: dict[str, Any] = Field(default_factory=dict)
+    rule_finding_ids: list[str] = Field(default_factory=list)
+    model_finding_ids: list[str] = Field(default_factory=list)
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    conflict: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class ReviewClauseOut(CamelModel):
+    clause_id: str | None = None
+    clause_no: str | None = None
+    title: str | None = None
+    content: str | None = None
+    page: int | None = None
+    bbox: list[float] | None = None
+    paragraph_index: int | None = None
+    document_id: str | None = None
+    document_title: str | None = None
+    version_no: int | None = None
+    quote: str | None = None
+    quotes: list[str] = Field(default_factory=list)
+    resolved: bool = False
+    reason: str | None = None
+
+
+class ReviewRecordOut(CamelModel):
+    id: str
+    batch_id: str | None = None
+    action: str
+    from_status: str
+    to_status: str
+    opinion: str | None = None
+    actor_id: str | None = None
+    snapshot: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class ReviewTargetDetailOut(CamelModel):
+    item: ReviewItemOut
+    clauses: list[ReviewClauseOut] = Field(default_factory=list)
+    rule_findings: list[FindingOut] = Field(default_factory=list)
+    rule_basis: list[dict[str, Any]] = Field(default_factory=list)
+    model_findings: list[ModelFindingOut] = Field(default_factory=list)
+    traces: list[InferenceTraceOut] = Field(default_factory=list)
+    citation_checks: list[CitationCheckOut] = Field(default_factory=list)
+    history: list[ReviewRecordOut] = Field(default_factory=list)
+
+
+class ReviewActionIn(CamelModel):
+    action: str = Field(pattern="^(CONFIRM|FALSE_POSITIVE|SUPPLEMENT|REOPEN)$")
+    opinion: str | None = Field(default=None, max_length=2000)
+
+
+class ReviewActionOut(CamelModel):
+    item: ReviewItemOut
+    record: ReviewRecordOut
+
+
+class ReviewBatchIn(CamelModel):
+    target_ids: list[str] = Field(min_length=1, max_length=200)
+    action: str = Field(pattern="^(CONFIRM|FALSE_POSITIVE|SUPPLEMENT|REOPEN)$")
+    opinion: str | None = Field(default=None, max_length=2000)
+
+
+class ReviewBatchOut(CamelModel):
+    batch_id: str
+    project_id: str
+    action: str
+    target_count: int
+    succeeded_count: int
+    skipped_count: int
+    opinion: str | None = None
+    actor_id: str | None = None
+    record_ids: list[str] = Field(default_factory=list)
+    skipped: list[dict[str, Any]] = Field(default_factory=list)
+    records: list[ReviewRecordOut] = Field(default_factory=list)
+    created_at: datetime
+
+
+# ---- 报告 ---------------------------------------------------------
+class ReportTemplateOut(CamelModel):
+    template_id: str
+    version: str
+    name: str
+    report_type: str
+    format: str
+    description: str | None = None
+    ref: str | None = None
+    digest: str
+    variables: list[dict[str, Any]] = Field(default_factory=list)
+    sections: list[dict[str, Any]] = Field(default_factory=list)
+    export_policy: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReportCreateIn(CamelModel):
+    template_id: str = Field(min_length=1, max_length=64)
+    screening_run_id: str | None = None
+    title: str | None = Field(default=None, max_length=300)
+    finding_ids: list[str] = Field(default_factory=list)
+
+
+class ReportVersionOut(CamelModel):
+    id: str
+    report_id: str
+    version_no: int
+    digest: str
+    note: str | None = None
+    created_by: str | None = None
+    summary: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class ReportVersionDetailOut(ReportVersionOut):
+    content: dict[str, Any] = Field(default_factory=dict)
+    findings_snapshot: list[dict[str, Any]] = Field(default_factory=list)
+    context: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReportApprovalOut(CamelModel):
+    id: str
+    report_id: str
+    report_version_id: str | None = None
+    action: str
+    from_status: str
+    to_status: str
+    opinion: str | None = None
+    actor_id: str | None = None
+    created_at: datetime
+
+
+class ReportExportOut(CamelModel):
+    id: str
+    project_id: str
+    report_id: str
+    report_version_id: str | None = None
+    format: str
+    status: str
+    file_name: str
+    size_bytes: int
+    sha256: str | None = None
+    watermark: str
+    font_mode: str | None = None
+    font_embedded: bool
+    is_official: bool
+    generated_by: str | None = None
+    error_message: str | None = None
+    metadata_json: dict[str, Any] = Field(default_factory=dict)
+    download_url: str | None = None
+    created_at: datetime
+
+
+class ReportOut(CamelModel):
+    id: str
+    project_id: str
+    template_id: str
+    template_version: str
+    template_digest: str
+    report_type: str
+    title: str
+    screening_run_id: str | None = None
+    status: str
+    version_no: int
+    current_version_id: str | None = None
+    filters: dict[str, Any] = Field(default_factory=dict)
+    context: dict[str, Any] = Field(default_factory=dict)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    rule_version_ids: list[str] = Field(default_factory=list)
+    created_by: str | None = None
+    reviewed_by: str | None = None
+    reviewed_at: datetime | None = None
+    review_opinion: str | None = None
+    approved_by: str | None = None
+    approved_at: datetime | None = None
+    approval_opinion: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ReportDetailOut(ReportOut):
+    versions: list[ReportVersionOut] = Field(default_factory=list)
+    approvals: list[ReportApprovalOut] = Field(default_factory=list)
+    exports: list[ReportExportOut] = Field(default_factory=list)
+    current_version: ReportVersionDetailOut | None = None
+
+
+class ReportCompareOut(CamelModel):
+    from_version_id: str
+    to_version_id: str
+    from_version_no: int
+    to_version_no: int
+    from_digest: str
+    to_digest: str
+    content_changed: bool
+    summary: dict[str, Any] = Field(default_factory=dict)
+    added: list[dict[str, Any]] = Field(default_factory=list)
+    removed: list[dict[str, Any]] = Field(default_factory=list)
+    conclusion_changes: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ReportStatusActionIn(CamelModel):
+    decision: str = Field(pattern="^(APPROVE|REJECT)$")
+    opinion: str | None = Field(default=None, max_length=2000)
+
+
+class ReportOpinionIn(CamelModel):
+    opinion: str | None = Field(default=None, max_length=2000)
+
+
+class ReportExportIn(CamelModel):
+    format: str = Field(pattern="^(docx|xlsx|pdf)$")
+    version_id: str | None = None
+
+
+# ---- 运营统计 -----------------------------------------------------
+class OperationsStatsOut(CamelModel):
+    project_id: str
+    run_id: str | None = None
+    run_status: str | None = None
+    screening_date: str | None = None
+    definitions: dict[str, Any] = Field(default_factory=dict)
+    totals: dict[str, Any] = Field(default_factory=dict)
+    rule_hits: dict[str, Any] = Field(default_factory=dict)
+    rule_feedback: list[dict[str, Any]] = Field(default_factory=list)
+    distribution: dict[str, Any] = Field(default_factory=dict)
+    high_frequency_entities: list[dict[str, Any]] = Field(default_factory=list)
+    engine_consistency: dict[str, Any] = Field(default_factory=dict)
+    citation: dict[str, Any] = Field(default_factory=dict)
+    review_records: dict[str, Any] = Field(default_factory=dict)
+
+

@@ -1,14 +1,18 @@
-# compliance-kg · 通用合规知识图谱与审计筛查平台（第一至第五阶段）
+# compliance-kg · 通用合规知识图谱与审计筛查平台（第一至第七阶段）
 
 第一阶段（Task 1「项目骨架与领域包契约」）+ 第二阶段（Task 2「文档接入到图谱投影的最小闭环」）+
 第三阶段（Task 4 前 4 步「规则 DSL 与规则引擎」）+
 第四阶段（Task 4 Step 5 / 动态更新流程「条款比对、影响分析、变更集、快照与回退」）+
-第五阶段（Task 3「本体、抽取、融合与质量闸门」）的可运行实现：
+第五阶段（Task 3「本体、抽取、融合与质量闸门」）+
+第六阶段（Task 5「混合检索、双引擎筛查、引用校验与结果融合」）+
+第七阶段（Task 6「人工复核、报告、审批导出与运营闭环」）的可运行实现：
 模块化单体 API + 异步 Worker + Vue3 控制台，落地多租户正本模型、统一任务状态机、领域包契约与版本锁定、
 文档上传 → 解析 → 条款树 → 规则抽取 → **质量闸门 → 融合** → 图谱投影 → 页面查看、
 规则 DSL → 校验/冲突预检 → 规则版本 → 规则筛查 → Finding + 推理链 → 页面查看，
 版本比对 → 影响分析 → 变更集 → 图谱快照 → 应用/整体回退 → 页面查看，
-以及本体版本兼容 → 批次校验（一致性/完整性/格式）→ 整批拒入 → 修复重跑 → 实体归并/冲突裁决 → 页面查看。
+本体版本兼容 → 批次校验（一致性/完整性/格式）→ 整批拒入 → 修复重跑 → 实体归并/冲突裁决 → 页面查看，
+混合检索（BM25/向量/关系）→ 双引擎筛查 → 引用校验 → FusedFinding → 页面查看，
+以及复核工作台 → 报告模板/版本快照 → 复核审批 → Word/Excel/PDF 导出 → 运营统计与误报回流。
 
 > 本目录是新增内容，不与仓库根目录其他目录（`miniapp/`、`web/`、`backend/`、`docs/`）产生任何耦合。
 > 本阶段**不接入模型服务、不调用任何公网大模型**；所有结论以本地实际运行的 SQLite + memory 图桩为准。
@@ -38,13 +42,16 @@ compliance-kg/
 ├── packages/rules/          # compliance_rules：规则 DSL、五算子、校验/冲突预检、规则引擎
 ├── packages/changes/        # compliance_changes：条款比对、影响分析、变更集、快照与回退
 ├── packages/quality/        # compliance_quality：本体契约、质量闸门、融合、人工裁决
+├── packages/retrieval/      # compliance_retrieval：BM25/向量/关系召回、RRF、引用校验
+├── packages/screening/      # compliance_screening：模型 provider、双引擎容错、结果融合
+├── packages/operations/     # compliance_operations：复核、报告、导出、运营统计
 ├── samples/                 # 自拟样例（v1/v2 PDF/DOCX + 项目事实 + quality/bad/good 候选集）
 ├── domain-packs/audit/      # 首个领域包（审计）
 │   ├── manifest.yaml + manifest.lock.json
 │   ├── ontology/ rule-templates/ prompts/ screening-flow/ report-templates/
 ├── infra/
 │   ├── compose/             # PostgreSQL16 / Neo4j5 / Redis / MinIO / OpenSearch
-│   └── migrations/          # Alembic 迁移（0001_initial ~ 0005_quality_fusion）
+│   └── migrations/          # Alembic 迁移（0001_initial ~ 0007_review_reports）
 ├── tests/{unit,integration}/ # 单元 + 集成测试
 └── docs/{architecture,api,operations,acceptance}/
 ```
@@ -690,9 +697,74 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 4. **引用校验的页面尺寸**依赖对象存储 + PyMuPDF；对象缺失时 bbox 校验会拒绝（`PAGE_SIZE_UNKNOWN`），
    这是有意保守。
 5. **融合只在一次筛查运行内对齐**：跨运行/跨版本未做全局归并；冲突只落 `PENDING`，
-   人工复核工作流（批准/驳回）不在本阶段范围。
+   人工复核与报告闭环从第七阶段开始提供。
 
-## 11. 相关文档
+## 11. 第七阶段：人工复核、报告与运营闭环
+
+### 11.1 能力范围
+
+- **复核工作台**：按项目、环节、风险、复核状态、融合状态与关键词筛选融合结论；
+  详情聚合条款正本（正文 + 页码/bbox 或 DOCX 段落索引）、规则依据与规则快照、
+  模型依据（本地启发式，非大模型）、推理链步骤、引用校验明细与复核历史。
+  支持确认、误报、补充说明、重新打开，以及一次操作多条疑点的批量复核；
+  每条记录带操作人、时间、意见与 `fromStatus → toStatus`，写入 `audit_logs`。
+- **报告模板**：`domain-packs/audit/report-templates/` 下声明式模板：
+  `finding-report.yaml`（疑点清单）、`audit-working-paper.yaml`（审计底稿）、
+  `risk-list.yaml`（风险清单）。变量绑定项目、筛查运行、规则版本、Findings、
+  复核结论与条款出处；模板加载时校验章节、变量与表格列。
+- **报告与快照**：生成草稿即冻结模板快照、Findings 快照、渲染正文与 SHA-256；
+  重新生成追加版本并回到 `DRAFT`；支持版本对比（新增/移除/结论变化）与报告台账。
+- **复核与审批**：`DRAFT → PENDING_REVIEW → REVIEWED → APPROVED`，任一环节可驳回；
+  未审批报告禁止导出；模板策略要求疑点全部复核，否则即使报告已审批也拒绝正式导出。
+- **导出**：Word（python-docx）、Excel（openpyxl）、PDF（reportlab）；
+  三个格式均带水印、生成记录与 SHA-256 指纹，导出记录可按项目/报告/格式查询并下载。
+- **运营统计**：规则命中、误报数与误报率、疑点分布（环节/类型/风险）、高发主体、
+  模型与规则一致性、引用校验通过率；误报按 `ruleFindingIds` 回流到规则维度。
+- **前端**：新增 `/review`、`/reports`、`/operations` 三个页面。
+
+### 11.2 数据模型与迁移
+
+`0007_review_reports` 新增 6 张表：`review_batches`、`review_records`、`reports`、
+`report_versions`、`report_approvals`、`report_exports`；`fused_findings` 增加
+`review_decision / review_note / reviewed_by / reviewed_at / review_batch_id` 5 列，
+并把第六阶段的 `APPROVED/REJECTED` 映射为 `CONFIRMED/FALSE_POSITIVE`。
+
+### 11.3 实测结果（2026-12-15，本次执行环境）
+
+| 项 | 命令/方式 | 结果 |
+|---|---|---|
+| 全量测试 | `.venv/bin/python -m pytest -q` | **180 passed, 6 skipped**（跳过均为 Neo4j 集成用例，无 Docker/Java） |
+| 迁移 0007 | SQLite `alembic upgrade head` + PG 离线 DDL | 通过，新增 6 张表 + 5 个复核列 |
+| 复核列表/详情 | 样例项目 7 条融合结论 | 1 条 `PENDING`；详情含条款正本 1 条（第六条 / 第 2 页）、规则依据 1 条、推理链 1 条、引用校验 2 条 |
+| 复核流转 | 确认 + 误报 + 批量确认 2 条 | `PENDING → CONFIRMED`、`→ FALSE_POSITIVE`，批量 2/2 成功，历史逐条可查 |
+| 报告生成 | 三个模板各生成草稿 | 均 `DRAFT`、`v1`、7 条疑点，模板快照与 `sha256` 落库 |
+| 未审批导出 | `POST /reports/{id}/export` | `409 REPORT_NOT_APPROVED` |
+| 快照过期导出 | 审批后但版本生成于复核前 | `409 REPORT_FINDINGS_NOT_REVIEWED` |
+| 版本对比 | v1 → v2 | 新增 0、移除 0、结论变化 4，`contentChanged=true` |
+| Word 导出 | `format=docx` | 成功，40,168 字节，水印在页眉，SHA-256 与下载内容一致 |
+| Excel 导出 | `format=xlsx` | 成功，7,392 字节，页眉水印，SHA-256 校验一致 |
+| PDF 导出 | `format=pdf` | 成功，7,986 字节；`fontMode=cid:STSong-Light`、`fontEmbedded=false`；PyMuPDF 提取中文正常，首页渲染截图确认无乱码 |
+| 运营统计 | `GET /projects/{id}/operations/stats?runId=...` | 疑点 7、规则命中 6、已复核 4（确认 3 / 误报 1）、误报率 25%、一致性 71.43%、引用通过率 28.57% |
+| 误报回流 | 误报关联 `AUDIT-CONTRACT-SIGN-004` | 该规则命中 1、误报 1，`falsePositiveRate=1.0` |
+| 跨租户 | 乙租户访问甲的复核/报告/统计/导出 | 全部 404 |
+| 前端构建 | `npm run build`（vue-tsc + vite） | 通过；浏览器实测 `/review`、`/reports`、`/operations` 正常渲染 |
+| **公网大模型** | — | **未接入**：模型依据来自本地启发式 provider |
+| **PDF 字体嵌入** | 本机 Noto CJK 为 CFF/TTC | **未嵌入**：reportlab 使用 `STSong-Light` CID 字体，文本层中文可检索，显示依赖阅读器字体替换（已在导出记录中标注） |
+
+### 11.4 已知限制（第七阶段）
+
+1. **PDF 中文字体未嵌入**：本机只有 CFF 轮廓的 Noto CJK（TTC），reportlab 的 `TTFont`
+   不支持 CFF；因此回退到 `UnicodeCIDFont('STSong-Light')`，并在导出记录写
+   `fontMode=cid:STSong-Light`、`fontEmbedded=false`。如提供可嵌入 TTF，可通过
+   `PDF_CJK_FONT` 环境变量指定并自动切换。
+2. **报告正文为结构化预览**：`report_versions.content` 保存章节/字段/表格行，
+   导出器据此渲染；复杂版式（分页、页眉页脚模板）仍需按客户模板扩展。
+3. **统计默认单次运行**：避免同一项目多次筛查重复计数；跨运行趋势未做聚合。
+4. **复核对象是融合结论**：单独规则筛查产生、未进入融合的 Finding 不进入复核工作台。
+5. **报告内容不随复核自动更新**：复核结论变化后需重新生成版本，旧版本保持冻结，
+   这是审计可追溯性的要求。
+
+## 12. 相关文档
 
 - [架构说明](docs/architecture/overview.md)
 - [接口清单](docs/api/rest.md)
@@ -704,3 +776,4 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 - [第四阶段验收记录](docs/acceptance/stage4.md)
 - [第五阶段验收记录](docs/acceptance/stage5.md)
 - [第六阶段验收记录](docs/acceptance/stage6.md)
+- [第七阶段验收记录](docs/acceptance/stage7.md)

@@ -761,6 +761,267 @@ export interface FusedFindingDetail extends FusedFinding {
   citationChecks: CitationCheck[]
 }
 
+// ---- 人工复核 / 报告 / 统计 ----
+export interface ReviewItem {
+  id: string
+  projectId: string
+  screeningRunId: string
+  jobId: string | null
+  stage: string | null
+  objectType: string
+  objectKey: string
+  findingType: string
+  riskLevel: string
+  riskLabel: string | null
+  description: string
+  confidence: number
+  status: string
+  incomplete: boolean
+  requiresReview: boolean
+  reviewStatus: string
+  reviewDecision: string
+  reviewDecisionLabel: string | null
+  reviewNote: string | null
+  reviewedBy: string | null
+  reviewedAt: string | null
+  conflictLevel: string
+  engineStatus: Record<string, unknown>
+  citationStatus: string
+  citationSummary: Record<string, unknown>
+  ruleFindingIds: string[]
+  modelFindingIds: string[]
+  evidence: Array<Record<string, unknown>>
+  conflict: Record<string, unknown>
+  createdAt: string
+  updatedAt: string | null
+}
+
+export interface ReviewClause {
+  clauseId: string | null
+  clauseNo: string | null
+  title: string | null
+  content: string | null
+  page: number | null
+  bbox: number[] | null
+  paragraphIndex: number | null
+  documentId: string | null
+  documentTitle: string | null
+  versionNo: number | null
+  quote: string | null
+  quotes: string[]
+  resolved: boolean
+  reason: string | null
+}
+
+export interface ReviewRecordItem {
+  id: string
+  batchId: string | null
+  action: string
+  fromStatus: string
+  toStatus: string
+  opinion: string | null
+  actorId: string | null
+  snapshot: Record<string, unknown>
+  createdAt: string
+}
+
+export interface ReviewDetail {
+  item: ReviewItem
+  clauses: ReviewClause[]
+  ruleFindings: Finding[]
+  ruleBasis: Array<Record<string, unknown>>
+  modelFindings: ModelFinding[]
+  traces: InferenceTrace[]
+  citationChecks: CitationCheck[]
+  history: ReviewRecordItem[]
+}
+
+export interface ReviewActionRecord {
+  id: string
+  batchId: string | null
+  action: string
+  fromStatus: string
+  toStatus: string
+  opinion: string | null
+  actorId: string | null
+  createdAt: string
+}
+
+export interface ReviewBatchResult {
+  batchId: string
+  projectId: string
+  action: string
+  targetCount: number
+  succeededCount: number
+  skippedCount: number
+  opinion: string | null
+  actorId: string | null
+  recordIds: string[]
+  skipped: Array<Record<string, unknown>>
+  records: ReviewActionRecord[]
+  createdAt: string
+}
+
+export interface ReportTemplate {
+  templateId: string
+  version: string
+  name: string
+  reportType: string
+  format: string
+  description: string | null
+  ref: string | null
+  digest: string
+  variables: Array<Record<string, unknown>>
+  sections: Array<Record<string, unknown>>
+  exportPolicy: Record<string, unknown>
+}
+
+export interface ReportVersionSummary {
+  id: string
+  reportId: string
+  versionNo: number
+  digest: string
+  note: string | null
+  createdBy: string | null
+  summary: Record<string, unknown>
+  createdAt: string
+}
+
+export interface ReportContentColumn {
+  key: string
+  label: string
+  width?: number
+}
+
+export interface ReportContentSection {
+  id: string
+  type: 'cover' | 'key_values' | 'paragraphs' | 'table'
+  title: string
+  fields?: Array<{ name: string; label: string; value: string }>
+  paragraphs?: string[]
+  columns?: ReportContentColumn[]
+  rows?: Array<Record<string, string>>
+}
+
+export interface ReportContent {
+  templateId: string
+  templateVersion: string
+  templateName: string
+  reportType: string
+  title: string
+  generatedAt: string
+  sections: ReportContentSection[]
+}
+
+export interface ReportVersionDetail extends ReportVersionSummary {
+  content: ReportContent
+  findingsSnapshot: Array<Record<string, unknown>>
+  context: Record<string, unknown>
+}
+
+export interface ReportApproval {
+  id: string
+  reportId: string
+  reportVersionId: string | null
+  action: string
+  fromStatus: string
+  toStatus: string
+  opinion: string | null
+  actorId: string | null
+  createdAt: string
+}
+
+export interface ReportExport {
+  id: string
+  projectId: string
+  reportId: string
+  reportVersionId: string | null
+  format: string
+  status: string
+  fileName: string
+  sizeBytes: number
+  sha256: string | null
+  watermark: string
+  fontMode: string | null
+  fontEmbedded: boolean
+  isOfficial: boolean
+  generatedBy: string | null
+  errorMessage: string | null
+  metadataJson: Record<string, unknown>
+  downloadUrl: string | null
+  createdAt: string
+}
+
+export interface ReportItem {
+  id: string
+  projectId: string
+  templateId: string
+  templateVersion: string
+  templateDigest: string
+  reportType: string
+  title: string
+  screeningRunId: string | null
+  status: string
+  versionNo: number
+  currentVersionId: string | null
+  filters: Record<string, unknown>
+  context: Record<string, unknown>
+  summary: Record<string, unknown>
+  ruleVersionIds: string[]
+  createdBy: string | null
+  reviewedBy: string | null
+  reviewedAt: string | null
+  reviewOpinion: string | null
+  approvedBy: string | null
+  approvedAt: string | null
+  approvalOpinion: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ReportDetail extends ReportItem {
+  versions: ReportVersionSummary[]
+  approvals: ReportApproval[]
+  exports: ReportExport[]
+  currentVersion: ReportVersionDetail | null
+}
+
+export interface ReportCompare {
+  fromVersionId: string
+  toVersionId: string
+  fromVersionNo: number
+  toVersionNo: number
+  fromDigest: string
+  toDigest: string
+  contentChanged: boolean
+  summary: Record<string, number>
+  added: Array<Record<string, unknown>>
+  removed: Array<Record<string, unknown>>
+  conclusionChanges: Array<Record<string, unknown>>
+}
+
+export interface OperationsStats {
+  projectId: string
+  runId: string | null
+  runStatus: string | null
+  screeningDate: string | null
+  definitions: Record<string, string>
+  totals: Record<string, number>
+  ruleHits: { total: number; byRule: Array<Record<string, unknown>> }
+  ruleFeedback: Array<Record<string, unknown>>
+  distribution: {
+    byStage: Record<string, number>
+    byType: Record<string, number>
+    byRisk: Record<string, number>
+    byRiskLabel?: Record<string, number>
+    byFusedStatus: Record<string, number>
+  }
+  highFrequencyEntities: Array<Record<string, unknown>>
+  engineConsistency: Record<string, unknown>
+  citation: Record<string, unknown>
+  reviewRecords: Record<string, number>
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -1221,4 +1482,176 @@ export const api = {
     request<CitationReport>(`/v1/fused-findings/${fusedId}/citation-report`, {
       tenantId,
     }),
+
+  // ---- 人工复核 ----
+  listReviewItems: (
+    tenantId: string,
+    projectId: string,
+    params: {
+      stage?: string
+      riskLevel?: string
+      reviewStatus?: string
+      status?: string
+      keyword?: string
+      runId?: string
+      requiresReview?: boolean
+      limit?: number
+    } = {},
+  ) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        query.set(key, String(value))
+      }
+    })
+    return request<ReviewItem[]>(
+      `/v1/projects/${projectId}/review/items${query.toString() ? `?${query}` : ''}`,
+      { tenantId },
+    )
+  },
+  getReviewItem: (tenantId: string, findingId: string) =>
+    request<ReviewDetail>(`/v1/review/items/${findingId}`, { tenantId }),
+  reviewItemAction: (
+    tenantId: string,
+    findingId: string,
+    payload: { action: string; opinion?: string },
+  ) =>
+    request<{ item: ReviewItem; record: ReviewActionRecord }>(
+      `/v1/review/items/${findingId}/actions`,
+      { method: 'POST', body: payload, tenantId },
+    ),
+  batchReview: (
+    tenantId: string,
+    projectId: string,
+    payload: { targetIds: string[]; action: string; opinion?: string },
+  ) =>
+    request<ReviewBatchResult>(`/v1/projects/${projectId}/review/batch`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
+  listReviewHistory: (tenantId: string, projectId: string, limit = 100) =>
+    request<ReviewRecordItem[]>(
+      `/v1/projects/${projectId}/review/history?limit=${limit}`,
+      { tenantId },
+    ),
+  getReviewSummary: (tenantId: string, projectId: string, runId?: string) =>
+    request<Record<string, number | string | null>>(
+      `/v1/projects/${projectId}/review/summary${runId ? `?runId=${runId}` : ''}`,
+      { tenantId },
+    ),
+
+  // ---- 报告 ----
+  listReportTemplates: (tenantId: string) =>
+    request<ReportTemplate[]>('/v1/report-templates', { tenantId }),
+  createReport: (
+    tenantId: string,
+    projectId: string,
+    payload: {
+      templateId: string
+      screeningRunId?: string
+      title?: string
+      findingIds?: string[]
+    },
+  ) =>
+    request<ReportDetail>(`/v1/projects/${projectId}/reports`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
+  listReports: (
+    tenantId: string,
+    projectId: string,
+    params: { status?: string; templateId?: string; reportType?: string } = {},
+  ) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value) query.set(key, value)
+    })
+    return request<ReportItem[]>(
+      `/v1/projects/${projectId}/reports${query.toString() ? `?${query}` : ''}`,
+      { tenantId },
+    )
+  },
+  getReport: (tenantId: string, reportId: string) =>
+    request<ReportDetail>(`/v1/reports/${reportId}`, { tenantId }),
+  regenerateReport: (tenantId: string, reportId: string) =>
+    request<ReportDetail>(`/v1/reports/${reportId}/versions`, {
+      method: 'POST',
+      tenantId,
+    }),
+  getReportVersion: (tenantId: string, reportId: string, versionId: string) =>
+    request<ReportVersionDetail>(`/v1/reports/${reportId}/versions/${versionId}`, {
+      tenantId,
+    }),
+  compareReportVersions: (tenantId: string, reportId: string) =>
+    request<ReportCompare>(`/v1/reports/${reportId}/compare`, { tenantId }),
+  submitReportReview: (tenantId: string, reportId: string, opinion?: string) =>
+    request<ReportDetail>(`/v1/reports/${reportId}/submit-review`, {
+      method: 'POST',
+      body: { opinion },
+      tenantId,
+    }),
+  reviewReport: (
+    tenantId: string,
+    reportId: string,
+    payload: { decision: 'APPROVE' | 'REJECT'; opinion?: string },
+  ) =>
+    request<ReportDetail>(`/v1/reports/${reportId}/review`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
+  approveReport: (
+    tenantId: string,
+    reportId: string,
+    payload: { decision: 'APPROVE' | 'REJECT'; opinion?: string },
+  ) =>
+    request<ReportDetail>(`/v1/reports/${reportId}/approve`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
+  exportReport: (tenantId: string, reportId: string, format: string) =>
+    request<ReportExport>(`/v1/reports/${reportId}/export`, {
+      method: 'POST',
+      body: { format },
+      tenantId,
+    }),
+  listReportExports: (tenantId: string, projectId: string) =>
+    request<ReportExport[]>(`/v1/report-exports?projectId=${projectId}`, {
+      tenantId,
+    }),
+  downloadReportExport: async (tenantId: string, exportId: string) => {
+    const response = await fetch(`${BASE}/v1/report-exports/${exportId}/download`, {
+      headers: { 'X-Tenant-Id': tenantId },
+    })
+    if (!response.ok) {
+      const text = await response.text()
+      const data = text ? JSON.parse(text) : null
+      const error = data?.error ?? {}
+      throw new ApiError(
+        error.message ?? `下载失败（HTTP ${response.status}）`,
+        response.status,
+        error.code ?? 'HTTP_ERROR',
+      )
+    }
+    const blob = await response.blob()
+    const disposition = response.headers.get('Content-Disposition') ?? ''
+    const match = /filename\*=UTF-8''([^;]+)/.exec(disposition)
+    const fileName = match ? decodeURIComponent(match[1]) : `report-${exportId}`
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = fileName
+    anchor.click()
+    URL.revokeObjectURL(url)
+  },
+
+  // ---- 运营统计 ----
+  getOperationsStats: (tenantId: string, projectId: string, runId?: string) =>
+    request<OperationsStats>(
+      `/v1/projects/${projectId}/operations/stats${runId ? `?runId=${runId}` : ''}`,
+      { tenantId },
+    ),
 }

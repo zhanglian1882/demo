@@ -286,13 +286,51 @@ Project Facts + Clauses
 - **模型是桩而非假模型**：启发式 provider 的 note 明确写出“不是大模型”，Null provider 用于
   验证不可用路径；测试 fixture 覆盖“带证据的模型 Finding”。
 
-## 12. 与后续任务的衔接点
+## 12. 第七阶段新增组件：人工复核、报告与运营闭环
+
+```text
+fused_findings（含 review_decision）
+   │
+   ├─ ① 复核：compliance_operations.review
+   │     列表筛选（项目/环节/风险/复核状态/关键词）
+   │     详情：条款正本 + 坐标 + 规则快照 + 推理链 + citation_checks
+   │     动作：CONFIRM / FALSE_POSITIVE / SUPPLEMENT / REOPEN
+   │       └─ review_records（操作人/时间/意见/from→to）+ review_batches
+   │
+   ├─ ② 报告：compliance_operations.templates + reports
+   │     domain-packs/audit/report-templates/*.yaml（声明式变量与章节）
+   │     generate → reports(DRAFT) + report_versions(模板快照/Findings 快照/正文/sha256)
+   │     transition → PENDING_REVIEW → REVIEWED → APPROVED（report_approvals）
+   │
+   ├─ ③ 导出：compliance_operations.exporters
+   │     docx(python-docx) / xlsx(openpyxl) / pdf(reportlab)
+   │     水印 + SHA-256 + fontMode/fontEmbedded → report_exports
+   │       └─ 未审批或疑点未复核 → 409；PDF 字体不可用 → UNAVAILABLE + 503
+   │
+   └─ ④ 统计：compliance_operations.stats
+         规则命中 / 误报率 / 分布 / 高发主体 / 引擎一致性 / 误报回流规则
+```
+
+关键取舍：
+
+- **报告是快照而非实时视图**：生成时冻结模板、Findings、复核结论与指纹；
+  复核结论变化后必须重新生成版本，旧版本可对比、可审计、不可篡改。
+- **两级放行门槛**：报告状态必须 `APPROVED`，且模板策略要求快照内疑点全部复核；
+  两道门槛任一不满足都拒绝导出，避免“报告批了但疑点没看”。
+- **导出必须可追溯**：每次导出都写 `report_exports`（格式、大小、水印、sha256、
+  字体模式、操作人），下载接口校验租户与路径边界。
+- **字体诚实标注**：PDF 优先嵌入 TTF；本机只有 CFF/TTC 时回退 CID 字体，并在导出记录
+  写 `fontMode=cid:STSong-Light`、`fontEmbedded=false`，不宣称已嵌入。
+- **统计口径显式返回**：`definitions` 随响应返回，避免“误报率”“一致性”口径漂移；
+  规则命中去重后按 `ruleFindingIds` 归属到规则，实现误报回流。
+
+## 13. 与后续任务的衔接点
 
 | 后续任务 | 本阶段已预留的接口 |
 |---|---|
 | Task 2 文档接入与条款库 | `jobs` 的 `job_type` 约定 `<domain>.<action>`；`Project` 已绑定 `domain_pack_id` |
 | Task 3 本体与抽取 | `DomainPack.ontologyRef` 与文件摘要；`knowledge.extraction.Extractor` 协议（模型抽取可插拔） |
 | Task 4 规则引擎与动态更新 | Step 1–5 全部完成：DSL、五算子、版本/窗口/优先级/冲突、推理链、条款比对/影响/变更集/快照回退 |
-| Task 5 筛查融合 | 已完成：混合检索 + 双引擎（规则/模型）+ 引用校验 + FusedFinding；真实向量模型与人工复核审批流待接入 |
-| Task 6 报告 | `reportTemplateRefs` 模板与变量声明；Finding/FusedFinding/Trace 可直接作为底稿数据源 |
+| Task 5 筛查融合 | 已完成：混合检索 + 双引擎（规则/模型）+ 引用校验 + FusedFinding；真实向量模型待接入 |
+| Task 6 报告与复核 | 已完成：复核工作台、报告模板/快照/版本对比、双级审批、三格式导出与运营统计；PDF 字体嵌入待本地 TTF |
 | Task 7 安全运维 | 租户隔离测试基线；需补 RLS、密钥、备份、监控 |

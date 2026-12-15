@@ -62,6 +62,7 @@ class FusedFindingDraft:
     incomplete: bool
     requires_review: bool
     review_status: str
+    review_decision: str
     conflict_level: str
     citation_status: str
     citation_summary: dict[str, Any]
@@ -87,6 +88,7 @@ class FusedFindingDraft:
             "incomplete": self.incomplete,
             "requires_review": self.requires_review,
             "review_status": self.review_status,
+            "review_decision": self.review_decision,
             "conflict_level": self.conflict_level,
             "engine_status": self.engine_status,
             "citation_status": self.citation_status,
@@ -176,6 +178,7 @@ def _single_engine_draft(
         incomplete=True,
         requires_review=requires_review,
         review_status="PENDING" if requires_review else "NOT_REQUIRED",
+        review_decision="PENDING" if requires_review else "NOT_REQUIRED",
         conflict_level="NONE",
         citation_status=item.citation_status,
         citation_summary=_merge_citation_summaries([item]),
@@ -254,6 +257,7 @@ def _paired_draft(
         incomplete=False,
         requires_review=requires_review,
         review_status="PENDING" if requires_review else "NOT_REQUIRED",
+        review_decision="PENDING" if requires_review else "NOT_REQUIRED",
         conflict_level=level,
         citation_status=citation_status,
         citation_summary=_merge_citation_summaries([rule, model]),

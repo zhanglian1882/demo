@@ -67,6 +67,8 @@ Worker 参数：
 | `MINIO_ENDPOINT` / `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` / `MINIO_BUCKET` / `MINIO_SECURE` | 见 `.env.example` | MinIO 连接（需 `pip install -e ".[minio]"`） |
 | `MAX_UPLOAD_BYTES` | `52428800` | 单文件上传上限 |
 | `MEMORY_GRAPH_PATH` | `<repo>/var/memory-graph.json` | 仅 `GRAPH_BACKEND=memory` 时生效；桩数据落盘，供 API/Worker 跨进程共享 |
+| `EXPORT_ROOT` | `<repo>/var/exports` | 报告导出文件根目录，按 `{tenantId}/{reportId}/` 分目录；下载接口只允许读取该目录 |
+| `PDF_CJK_FONT` | 空 | 可选的 CJK TTF 路径；设置后 PDF 优先嵌入该字体。未设置且本机只有 CFF/TTC 时回退 `STSong-Light` CID 字体，并在导出记录标注 `fontEmbedded=false` |
 
 配置集中在 `packages/core/compliance_core/config.py`，API 与 Worker 共用，避免两处漂移。
 

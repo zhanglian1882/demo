@@ -45,6 +45,14 @@ from compliance_core.repositories.rules import (
     RuleDefinitionRepository,
     RuleVersionRepository,
 )
+from compliance_core.repositories.operations import (
+    ReportApprovalRepository,
+    ReportExportRepository,
+    ReportRepository,
+    ReportVersionRepository,
+    ReviewBatchRepository,
+    ReviewRecordRepository,
+)
 from compliance_core.repositories.retrieval import (
     CitationCheckRepository,
     FusedFindingRepository,
@@ -82,8 +90,14 @@ __all__ = [
     "OntologyRepository",
     "ProjectFactRepository",
     "ProjectRepository",
+    "ReportApprovalRepository",
+    "ReportExportRepository",
+    "ReportRepository",
+    "ReportVersionRepository",
     "RetrievalCorpusRepository",
     "RetrievalRunRepository",
+    "ReviewBatchRepository",
+    "ReviewRecordRepository",
     "RuleDefinitionRepository",
     "RuleVersionRepository",
     "ScreeningRunRepository",

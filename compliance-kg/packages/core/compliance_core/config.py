@@ -51,6 +51,8 @@ class Settings:
     # 对象存储：local（默认，本地文件系统）| minio
     object_store_backend: str = "local"
     local_storage_root: Path = field(default=REPO_ROOT / "var" / "objects")
+    # 报告导出文件目录（Word/Excel/PDF），下载接口只允许读取该目录内文件
+    export_root: Path = field(default=REPO_ROOT / "var" / "exports")
     minio_endpoint: str = "127.0.0.1:9000"
     minio_access_key: str = "compliance"
     minio_secret_key: str = "compliance-kg"
@@ -84,6 +86,7 @@ def get_settings() -> Settings:
         worker_poll_interval=float(_env("WORKER_POLL_INTERVAL", "2.0")),
         object_store_backend=_env("OBJECT_STORE_BACKEND", "local").lower(),
         local_storage_root=_resolve_path(_env("LOCAL_STORAGE_ROOT", "var/objects")),
+        export_root=_resolve_path(_env("EXPORT_ROOT", "var/exports")),
         minio_endpoint=_env("MINIO_ENDPOINT", "127.0.0.1:9000"),
         minio_access_key=_env("MINIO_ACCESS_KEY", _env("MINIO_ROOT_USER", "compliance")),
         minio_secret_key=_env("MINIO_SECRET_KEY", _env("MINIO_ROOT_PASSWORD", "compliance-kg")),

@@ -272,6 +272,14 @@ class FusedFinding(Base, TimestampMixin):
     review_status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=FusedReviewStatus.NOT_REQUIRED.value
     )
+    # 人工复核结论（第七阶段）：NOT_REQUIRED / PENDING / CONFIRMED / FALSE_POSITIVE
+    review_decision: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="PENDING"
+    )
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_batch_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     conflict_level: Mapped[str] = mapped_column(String(16), nullable=False, default="NONE")
     engine_status: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     citation_status: Mapped[str] = mapped_column(

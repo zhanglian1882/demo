@@ -282,6 +282,9 @@ class FusedFindingRepository(TenantScopedRepository):
         risk_level: str | None = None,
         requires_review: bool | None = None,
         run_id: str | None = None,
+        stage: str | None = None,
+        review_decision: str | None = None,
+        keyword: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[FusedFinding]:
@@ -294,7 +297,26 @@ class FusedFindingRepository(TenantScopedRepository):
             stmt = stmt.where(FusedFinding.requires_review.is_(requires_review))
         if run_id:
             stmt = stmt.where(FusedFinding.screening_run_id == run_id)
+        if stage:
+            stmt = stmt.where(FusedFinding.stage == stage)
+        if review_decision:
+            stmt = stmt.where(FusedFinding.review_decision == review_decision)
+        if keyword:
+            like = f"%{keyword}%"
+            stmt = stmt.where(
+                or_(
+                    FusedFinding.object_key.like(like),
+                    FusedFinding.finding_type.like(like),
+                    FusedFinding.description.like(like),
+                )
+            )
         stmt = (
             stmt.order_by(FusedFinding.created_at.desc()).limit(limit).offset(offset)
         )
         return list(self.session.scalars(stmt))
+
+    def update(self, finding: FusedFinding, **fields: Any) -> FusedFinding:
+        for key, value in fields.items():
+            setattr(finding, key, value)
+        self.session.flush()
+        return finding

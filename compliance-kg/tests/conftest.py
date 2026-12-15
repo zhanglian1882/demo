@@ -26,6 +26,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB}"
 os.environ["GRAPH_BACKEND"] = "memory"
 os.environ["OBJECT_STORE_BACKEND"] = "local"
 os.environ["LOCAL_STORAGE_ROOT"] = str(_TMP_DIR / "objects")
+os.environ["EXPORT_ROOT"] = str(_TMP_DIR / "exports")
 os.environ["MEMORY_GRAPH_PATH"] = str(_TMP_DIR / "memory-graph.json")
 
 from compliance_core.config import REPO_ROOT, get_settings  # noqa: E402

@@ -156,3 +156,57 @@ class CitationStatus(str, Enum):
     PARTIAL = "PARTIAL"
     REJECTED = "REJECTED"
     UNCHECKED = "UNCHECKED"
+
+
+class ReviewDecision(str, Enum):
+    """人工复核结论：待复核 → 确认疑点 / 误报，补充说明不改变结论。"""
+
+    NOT_REQUIRED = "NOT_REQUIRED"
+    PENDING = "PENDING"
+    CONFIRMED = "CONFIRMED"
+    FALSE_POSITIVE = "FALSE_POSITIVE"
+
+
+class ReviewAction(str, Enum):
+    """复核动作：确认、误报、补充说明、重新打开。"""
+
+    CONFIRM = "CONFIRM"
+    FALSE_POSITIVE = "FALSE_POSITIVE"
+    SUPPLEMENT = "SUPPLEMENT"
+    REOPEN = "REOPEN"
+
+
+class ReportStatus(str, Enum):
+    """报告状态机：草稿 → 待复核 → 已复核 → 已审批；任一环节可驳回。"""
+
+    DRAFT = "DRAFT"
+    PENDING_REVIEW = "PENDING_REVIEW"
+    REVIEWED = "REVIEWED"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class ReportApprovalAction(str, Enum):
+    """报告流转动作（复核与审批分别留痕）。"""
+
+    SUBMIT = "SUBMIT"
+    REVIEW_APPROVE = "REVIEW_APPROVE"
+    REVIEW_REJECT = "REVIEW_REJECT"
+    APPROVE = "APPROVE"
+    REJECT = "REJECT"
+
+
+class ReportExportFormat(str, Enum):
+    """报告导出格式。"""
+
+    DOCX = "docx"
+    XLSX = "xlsx"
+    PDF = "pdf"
+
+
+class ReportExportStatus(str, Enum):
+    """导出结果：成功 / 失败 / 环境不具备（例如中文字体不可用）。"""
+
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    UNAVAILABLE = "UNAVAILABLE"
