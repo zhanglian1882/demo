@@ -18,7 +18,23 @@ from sqlalchemy import create_engine, inspect
 
 from compliance_core.config import REPO_ROOT
 
-EXPECTED_TABLES = {"tenants", "users", "projects", "jobs", "audit_logs"}
+EXPECTED_TABLES = {
+    "tenants",
+    "users",
+    "projects",
+    "jobs",
+    "audit_logs",
+    "documents",
+    "document_versions",
+    "clauses",
+    "entities",
+    "extracted_triples",
+    "rule_definitions",
+    "rule_versions",
+    "project_facts",
+    "findings",
+    "inference_traces",
+}
 JOB_COLUMNS = {
     "id",
     "tenant_id",
@@ -56,6 +72,9 @@ def test_offline_postgresql_ddl(monkeypatch):
     for table in EXPECTED_TABLES:
         assert f"CREATE TABLE {table}" in ddl, f"离线 DDL 缺少表 {table}"
     assert "ck_jobs_status_valid" in ddl
+    assert "ck_rule_versions_status" in ddl
+    assert "ck_traces_decision" in ddl
+    assert "ck_findings_status" in ddl
     assert "uq_users_tenant_email" in ddl
     assert "ix_jobs_queue" in ddl
     # 状态枚举对应的 CHECK 必须锁定 5 个取值
@@ -85,6 +104,27 @@ def test_upgrade_and_downgrade_on_sqlite(tmp_path: Path, monkeypatch):
         assert {"ix_projects_tenant_created", "ix_projects_tenant_status"}.issubset(
             project_indexes
         )
+
+        rule_columns = {col["name"] for col in inspector.get_columns("rule_versions")}
+        assert {
+            "applicable_condition",
+            "judgement_logic",
+            "conclusion",
+            "legal_basis",
+            "priority",
+            "effective_from",
+            "effective_to",
+            "status",
+            "checksum",
+        }.issubset(rule_columns)
+        finding_columns = {col["name"] for col in inspector.get_columns("findings")}
+        assert {"rule_version_id", "rule_snapshot", "rule_checksum", "evidence"}.issubset(
+            finding_columns
+        )
+        trace_columns = {col["name"] for col in inspector.get_columns("inference_traces")}
+        assert {"decision", "steps", "fact_snapshot", "legal_basis"}.issubset(trace_columns)
+        fact_indexes = {idx["name"] for idx in inspector.get_indexes("project_facts")}
+        assert {"ix_project_facts_tenant_project"}.issubset(fact_indexes)
     finally:
         engine.dispose()
 

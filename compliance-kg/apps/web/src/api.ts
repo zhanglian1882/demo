@@ -167,6 +167,158 @@ export interface Subgraph {
   root: { label: string; key: string }
 }
 
+// ---- 规则 / 项目事实 / 疑点 ----
+export interface RuleVersion {
+  id: string
+  ruleId: string
+  version: string
+  name: string
+  domainPack: string
+  applicableCondition: Record<string, unknown>
+  judgementLogic: Record<string, unknown>
+  conclusion: Record<string, unknown>
+  legalBasis: Record<string, unknown>
+  priority: number
+  effectiveFrom: string
+  effectiveTo: string | null
+  status: 'draft' | 'active' | 'disabled'
+  checksum: string
+  validation: Record<string, unknown>
+  createdAt: string
+}
+
+export interface RuleDefinition {
+  id: string
+  ruleId: string
+  name: string
+  domainPack: string
+  status: string
+  latestVersion: string | null
+  createdAt: string
+  updatedAt: string
+  versions: RuleVersion[]
+}
+
+export interface RuleSummary {
+  id: string
+  ruleId: string
+  name: string
+  domainPack: string
+  status: string
+  latestVersion: string | null
+  priority: number | null
+  findingType: string | null
+  versionCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RuleIssue {
+  code: string
+  message: string
+  path: string
+}
+
+export interface RuleConflict {
+  existingRuleId: string
+  existingVersion: string | null
+  existingPriority: number | null
+  candidatePriority: number
+  message: string
+  overlap: Record<string, unknown>
+}
+
+export interface RuleValidationResult {
+  valid: boolean
+  ruleId?: string | null
+  version?: string | null
+  errors: RuleIssue[]
+  warnings: RuleIssue[]
+  conflicts: RuleConflict[]
+  dryRun: {
+    skipped?: boolean
+    reason?: string
+    source?: string
+    objectCount?: number
+    applicableCount?: number
+    hitCount?: number
+    results?: Array<Record<string, unknown>>
+  }
+  normalized: Record<string, unknown> | null
+}
+
+export interface ProjectFact {
+  id: string
+  projectId: string
+  objectType: string
+  objectKey: string
+  stage: string | null
+  projectType: string | null
+  attributes: Record<string, unknown>
+  evidence: Array<Record<string, unknown>>
+  source: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Finding {
+  id: string
+  projectId: string
+  screeningJobId: string | null
+  objectType: string
+  objectKey: string
+  findingType: string
+  riskLevel: 'low' | 'medium' | 'high' | 'critical' | string
+  description: string
+  ruleDefinitionId: string
+  ruleVersionId: string
+  ruleId: string
+  ruleVersion: string
+  ruleChecksum: string
+  priority: number
+  status: string
+  ruleSnapshot: Record<string, unknown>
+  evidence: Array<Record<string, unknown>>
+  createdAt: string
+}
+
+export interface InferenceTrace {
+  id: string
+  projectId: string
+  screeningJobId: string | null
+  findingId: string | null
+  ruleDefinitionId: string
+  ruleVersionId: string
+  ruleId: string
+  ruleVersion: string
+  ruleChecksum: string
+  objectType: string
+  objectKey: string
+  findingType: string
+  decision: 'SELECTED' | 'SUPPRESSED' | string
+  reason: string | null
+  suppressedByTraceId: string | null
+  stepCount: number
+  steps: Array<Record<string, unknown>>
+  factSnapshot: Record<string, unknown>
+  legalBasis: Array<Record<string, unknown>>
+  engine: string
+  createdAt: string
+}
+
+export interface FindingDetail extends Finding {
+  traces: InferenceTrace[]
+}
+
+export interface FindingTrace {
+  findingId: string
+  objectType: string
+  objectKey: string
+  findingType: string
+  selectedTraceId: string | null
+  traces: InferenceTrace[]
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -294,4 +446,67 @@ export const api = {
     request<Subgraph>(`/v1/graph/documents/${documentId}/subgraph?depth=${depth}`, { tenantId }),
   clauseSubgraph: (tenantId: string, clauseId: string, depth = 2) =>
     request<Subgraph>(`/v1/graph/clauses/${clauseId}/subgraph?depth=${depth}`, { tenantId }),
+
+  // ---- 规则 ----
+  listRules: (tenantId: string, domainPack?: string) =>
+    request<RuleSummary[]>(
+      `/v1/rules${domainPack ? `?domainPack=${encodeURIComponent(domainPack)}` : ''}`,
+      { tenantId },
+    ),
+  getRule: (tenantId: string, ruleId: string) =>
+    request<RuleDefinition>(`/v1/rules/${ruleId}`, { tenantId }),
+  createRuleVersion: (tenantId: string, rule: Record<string, unknown>) =>
+    request<RuleDefinition>('/v1/rules/versions', { method: 'POST', body: rule, tenantId }),
+  validateRule: (
+    tenantId: string,
+    ruleId: string,
+    payload: { rule?: Record<string, unknown>; versionId?: string; sampleFacts?: Array<Record<string, unknown>> },
+  ) => request<RuleValidationResult>(`/v1/rules/${ruleId}/validate`, { method: 'POST', body: payload, tenantId }),
+  updateRuleStatus: (tenantId: string, ruleId: string, version: string, status: string) =>
+    request<RuleDefinition>(`/v1/rules/${ruleId}/versions/${version}/status`, {
+      method: 'POST',
+      body: { status },
+      tenantId,
+    }),
+
+  // ---- 项目事实 ----
+  listFacts: (tenantId: string, projectId: string) =>
+    request<ProjectFact[]>(`/v1/projects/${projectId}/facts`, { tenantId }),
+  importFacts: (tenantId: string, projectId: string, facts: Array<Record<string, unknown>>, replace = false) =>
+    request<{ projectId: string; imported: number; total: number; replaced: boolean }>(
+      `/v1/projects/${projectId}/facts`,
+      { method: 'POST', body: { facts, replace }, tenantId },
+    ),
+  importSampleFacts: (tenantId: string, projectId: string) =>
+    request<{ projectId: string; imported: number; total: number; replaced: boolean }>(
+      `/v1/projects/${projectId}/facts/sample`,
+      { method: 'POST', tenantId },
+    ),
+
+  // ---- 筛查与疑点 ----
+  createScreening: (
+    tenantId: string,
+    projectId: string,
+    payload: { ruleIds?: string[]; ruleVersionIds?: string[]; asOf?: string } = {},
+  ) =>
+    request<{ jobId: string; status: string; jobType: string; projectId: string | null }>(
+      `/v1/projects/${projectId}/screenings`,
+      { method: 'POST', body: payload, tenantId },
+    ),
+  getJob: (tenantId: string, jobId: string) =>
+    request<Job>(`/v1/jobs/${jobId}`, { tenantId }),
+  listFindings: (
+    tenantId: string,
+    params: { projectId?: string; jobId?: string; riskLevel?: string; status?: string } = {},
+  ) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value) query.set(key, value)
+    })
+    return request<Finding[]>(`/v1/findings${query.toString() ? `?${query}` : ''}`, { tenantId })
+  },
+  getFinding: (tenantId: string, findingId: string) =>
+    request<FindingDetail>(`/v1/findings/${findingId}`, { tenantId }),
+  getFindingTrace: (tenantId: string, findingId: string) =>
+    request<FindingTrace>(`/v1/findings/${findingId}/trace`, { tenantId }),
 }

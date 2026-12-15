@@ -39,6 +39,7 @@ packages = [
     "compliance_core.graph",
     "compliance_ingestion",
     "compliance_knowledge",
+    "compliance_rules",
     "app",
     "app.api",
     "worker",
@@ -52,12 +53,14 @@ compliance_core = "packages/core/compliance_core"
 "compliance_core.graph" = "packages/core/compliance_core/graph"
 compliance_ingestion = "packages/ingestion/compliance_ingestion"
 compliance_knowledge = "packages/knowledge/compliance_knowledge"
+compliance_rules = "packages/rules/compliance_rules"
 app = "apps/api/app"
 "app.api" = "apps/api/app/api"
 worker = "apps/worker/worker"
 
 [tool.setuptools.package-data]
 compliance_core = ["domain_pack/manifest.schema.json"]
+compliance_rules = ["rule.schema.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,4 +1,4 @@
-# 架构说明（第一阶段）
+# 架构说明（第一至第三阶段）
 
 ## 1. 形态与边界
 
@@ -159,13 +159,36 @@ POST /v1/projects/{id}/documents
 `memory` 桩后端可把数据落到 `var/memory-graph.json` 并检测 mtime 重载，目的是让 API 与 Worker
 两个进程在无 Docker 环境看到同一份图；它有并发与规模限制，**不是图数据库**。
 
-## 8. 与后续任务的衔接点
+## 8. 第三阶段新增组件
+
+第三阶段在原有分层上增加“规则域”，仍然保持“正本 + 派生视图”：
+
+```text
+规则 DSL（YAML/JSON）──校验/冲突预检──▶ rule_definitions / rule_versions（PostgreSQL 正本，内容不可变）
+                                                   │
+project_facts（PostgreSQL 正本）───────────────────┤
+                                                   ▼
+                                       compliance_rules.RuleEngine
+                                                   │  Finding（冻结 ruleVersionId + snapshot + checksum）
+                                                   │  InferenceTrace（规则版本、事实、步骤、条款坐标）
+                                                   ▼
+                                     /v1/rules /v1/findings /v1/.../screenings
+```
+
+关键取舍：
+
+- 规则版本内容不可变，状态（draft/active/disabled）单独切换；历史 Finding 引用旧版本，不随新版本改写。
+- 同一对象同一疑点类型多条命中按 `priority` 裁决，采纳与抑制都写推理链，避免“只看到结论看不到竞争规则”。
+- 法律依据坐标只从本租户条款库反查；查不到时明确标记 `resolved=false`，不编造页码或 bbox。
+- 规则字段白名单放在领域包本体（`ontology.yaml#ruleFields`），核心代码不写死审计字段。
+
+## 9. 与后续任务的衔接点
 
 | 后续任务 | 本阶段已预留的接口 |
 |---|---|
 | Task 2 文档接入与条款库 | `jobs` 的 `job_type` 约定 `<domain>.<action>`；`Project` 已绑定 `domain_pack_id` |
 | Task 3 本体与抽取 | `DomainPack.ontologyRef` 与文件摘要；`knowledge.extraction.Extractor` 协议（模型抽取可插拔） |
-| Task 4 规则引擎 | `ruleTemplateRefs` 登记；`Job` 状态机与审计留痕 |
-| Task 5 筛查融合 | `screeningFlowRef` 流程定义（阶段与 jobType 映射已写） |
-| Task 6 报告 | `reportTemplateRefs` 模板与变量声明 |
+| Task 4 规则引擎 | 已完成 Step 1–4：DSL、五算子、版本/窗口/优先级/冲突、推理链；Step 5（条款比对/影响分析/快照回退）待做 |
+| Task 5 筛查融合 | `rule.screening` 任务与统一 Finding 结构；模型筛查可复用同一 Finding/Trace 表 |
+| Task 6 报告 | `reportTemplateRefs` 模板与变量声明；Finding/Trace 可直接作为底稿数据源 |
 | Task 7 安全运维 | 租户隔离测试基线；需补 RLS、密钥、备份、监控 |

@@ -1,11 +1,15 @@
 packId: audit
-version: 0.1.0
+version: 0.3.0
 displayName: 工程审计领域包
-description: 首个领域包，覆盖工程审计的招标、投标、定标、合同、验收、支付环节；本阶段只登记契约与模板，不执行规则、不调用模型。
+description: 首个领域包，覆盖工程审计的招标、投标、定标、合同、验收、支付环节；第三阶段接入规则 DSL 与规则引擎。
 ontologyRef: ontology/ontology.yaml
 ruleTemplateRefs:
   - rule-templates/bid-bond.yaml
+  - rule-templates/bid-validity.yaml
   - rule-templates/bid-qualification.yaml
+  - rule-templates/contract-sign-deadline.yaml
+  - rule-templates/invoice-amount-consistency.yaml
+  - rule-templates/bidder-qualification-existence.yaml
 promptRefs:
   - prompts/extraction.md
   - prompts/screening.md
@@ -21,4 +25,4 @@ metadata:
     - 合同
     - 验收
     - 支付
-  status: 第一阶段仅登记契约，规则与提示词尚未接入执行引擎
+  status: 第三阶段规则 DSL 与规则引擎已接入；6 条样例规则可执行，模型筛查尚未接入

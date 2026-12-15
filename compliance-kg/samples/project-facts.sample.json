@@ -1,0 +1,152 @@
+{
+  "sample": true,
+  "description": "样例项目事实数据（自拟虚构），用于规则引擎端到端演示；不对应任何真实项目、企业或法规。",
+  "projectCode": "PRJ-A-001",
+  "facts": [
+    {
+      "objectType": "Bid",
+      "objectKey": "BID-2026-001",
+      "stage": "投标",
+      "projectType": "工程",
+      "source": "samples/project-facts.sample.json",
+      "evidence": [
+        { "documentTitle": "工程采购管理办法", "clauseNo": "第五条", "note": "样例数据：保证金比例" }
+      ],
+      "attributes": {
+        "bid": {
+          "bondAmount": 500000,
+          "controlPrice": 20000000,
+          "validityDays": 90,
+          "openDate": "2026-01-20"
+        },
+        "bidder": {
+          "name": "华越建设集团有限公司",
+          "qualificationExpiry": "2026-06-30",
+          "qualificationNo": "D123456789"
+        }
+      }
+    },
+    {
+      "objectType": "Bid",
+      "objectKey": "BID-2026-002",
+      "stage": "投标",
+      "projectType": "工程",
+      "source": "samples/project-facts.sample.json",
+      "evidence": [
+        { "documentTitle": "工程采购管理办法", "clauseNo": "第六条", "note": "样例数据：资质有效期" }
+      ],
+      "attributes": {
+        "bid": {
+          "bondAmount": 300000,
+          "controlPrice": 20000000,
+          "validityDays": 20,
+          "openDate": "2026-01-20"
+        },
+        "bidder": {
+          "name": "远山电力工程有限公司",
+          "qualificationExpiry": "2025-12-31",
+          "qualificationNo": "D987654321"
+        }
+      }
+    },
+    {
+      "objectType": "Bid",
+      "objectKey": "BID-2026-003",
+      "stage": "投标",
+      "projectType": "工程",
+      "source": "samples/project-facts.sample.json",
+      "evidence": [],
+      "attributes": {
+        "bid": {
+          "bondAmount": 200000,
+          "controlPrice": 10000000,
+          "validityDays": 60,
+          "openDate": "2026-01-20"
+        },
+        "bidder": {
+          "name": "清风工程有限公司",
+          "qualificationExpiry": "2026-08-01",
+          "qualificationNo": "D555566667"
+        }
+      }
+    },
+    {
+      "objectType": "Contract",
+      "objectKey": "CON-2026-001",
+      "stage": "合同",
+      "projectType": "工程",
+      "source": "samples/project-facts.sample.json",
+      "evidence": [
+        { "documentTitle": "工程采购管理办法", "clauseNo": "第十条", "note": "样例数据：30 日签约时限" }
+      ],
+      "attributes": {
+        "contract": { "amount": 10000000, "signDate": "2026-03-20" },
+        "award": { "noticeDate": "2026-02-01", "winnerName": "远山电力工程有限公司" }
+      }
+    },
+    {
+      "objectType": "Contract",
+      "objectKey": "CON-2026-002",
+      "stage": "合同",
+      "projectType": "工程",
+      "source": "samples/project-facts.sample.json",
+      "evidence": [],
+      "attributes": {
+        "contract": { "amount": 5000000, "signDate": "2026-02-20" },
+        "award": { "noticeDate": "2026-02-01", "winnerName": "清风工程有限公司" }
+      }
+    },
+    {
+      "objectType": "Invoice",
+      "objectKey": "INV-2026-001",
+      "stage": "支付",
+      "projectType": "工程",
+      "source": "samples/project-facts.sample.json",
+      "evidence": [
+        { "documentTitle": "工程采购管理办法", "clauseNo": "第十二条", "note": "样例数据：付款按合同执行" }
+      ],
+      "attributes": {
+        "invoice": { "amount": 1200000, "number": "INV-2026-001" },
+        "contract": { "amount": 1000000 }
+      }
+    },
+    {
+      "objectType": "Invoice",
+      "objectKey": "INV-2026-002",
+      "stage": "支付",
+      "projectType": "工程",
+      "source": "samples/project-facts.sample.json",
+      "evidence": [],
+      "attributes": {
+        "invoice": { "amount": 500000, "number": "INV-2026-002" },
+        "contract": { "amount": 500000 }
+      }
+    },
+    {
+      "objectType": "Award",
+      "objectKey": "AWD-2026-001",
+      "stage": "定标",
+      "projectType": "工程",
+      "source": "samples/project-facts.sample.json",
+      "evidence": [
+        { "documentTitle": "工程采购管理办法", "clauseNo": "第六条", "note": "样例数据：资质证书编号缺失" }
+      ],
+      "attributes": {
+        "award": { "noticeDate": "2026-02-01", "winnerName": "云帆建设有限公司" },
+        "winner": { "name": "云帆建设有限公司" }
+      }
+    },
+    {
+      "objectType": "Award",
+      "objectKey": "AWD-2026-002",
+      "stage": "定标",
+      "projectType": "工程",
+      "source": "samples/project-facts.sample.json",
+      "evidence": [],
+      "attributes": {
+        "award": { "noticeDate": "2026-02-02", "winnerName": "华越建设集团有限公司" },
+        "winner": { "name": "华越建设集团有限公司", "qualificationNo": "D123456789" }
+      }
+    }
+  ]
+}

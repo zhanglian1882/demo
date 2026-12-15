@@ -21,6 +21,13 @@ from compliance_core.repositories.documents import (
 )
 from compliance_core.repositories.jobs import JobRepository, JobQueue
 from compliance_core.repositories.projects import ProjectRepository
+from compliance_core.repositories.rules import (
+    FindingRepository,
+    InferenceTraceRepository,
+    ProjectFactRepository,
+    RuleDefinitionRepository,
+    RuleVersionRepository,
+)
 from compliance_core.repositories.tenants import TenantRepository
 
 __all__ = [
@@ -29,9 +36,14 @@ __all__ = [
     "DocumentRepository",
     "DocumentVersionRepository",
     "EntityRepository",
+    "FindingRepository",
+    "InferenceTraceRepository",
     "JobQueue",
     "JobRepository",
+    "ProjectFactRepository",
     "ProjectRepository",
+    "RuleDefinitionRepository",
+    "RuleVersionRepository",
     "TenantRepository",
     "TenantScopedRepository",
     "TripleRepository",

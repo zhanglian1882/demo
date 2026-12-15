@@ -1,4 +1,4 @@
-# 接口清单（第一阶段）
+# 接口清单（第一至第三阶段）
 
 - Base URL：`http://127.0.0.1:8000`
 - OpenAPI：`/docs`（Swagger UI）、`/openapi.json`
@@ -201,7 +201,89 @@ documentId=<已有文档 ID>   # 可选：作为新版本追加
 单次最多 300 节点，超出时 `truncated=true`。
 错误：`404 DOCUMENT_NOT_FOUND` / `409 DOCUMENT_NOT_PARSED` / `404 GRAPH_PROJECTION_MISSING` / `503 GRAPH_UNAVAILABLE`。
 
-## 9. 本阶段未提供的接口
+## 9. 规则（第三阶段）
 
-资料接入、条款查询、本体发布、图谱构建、规则校验与执行、筛查、疑点与推理链、复核、报告与导出、
-受控图查询模板（设计文档 §7.1 中的其余接口）均在 Task 2–6 实现，本阶段不提供占位实现。
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/rules/versions` | 创建规则版本：请求体即完整 DSL（JSON），201；重复 `409 RULE_VERSION_EXISTS`；校验失败 `422 RULE_INVALID` + `details` |
+| POST | `/v1/rules/{ruleId}/validate` | 校验、样例试跑与冲突预检（不落库） |
+| GET | `/v1/rules?domainPack&status` | 规则列表（最新版本、优先级、疑点类型、版本数、状态） |
+| GET | `/v1/rules/{ruleId}` | 规则详情与全部版本；跨租户 404 |
+| POST | `/v1/rules/{ruleId}/versions/{version}/status` | 启用/禁用：`{"status":"active"\|"disabled"}`，只改状态不改内容 |
+
+创建版本请求体示例见 `docs/rules.md`。校验响应：
+
+```json
+{
+  "valid": true,
+  "ruleId": "AUDIT-BID-BOND-001",
+  "version": "1.0.0",
+  "errors": [],
+  "warnings": [],
+  "conflicts": [{"existingRuleId": "AUDIT-BID-BOND-CTRL-007", "existingVersion": "1.0.0",
+                 "existingPriority": 200, "candidatePriority": 100, "message": "...", "overlap": {}}],
+  "dryRun": {"objectCount": 9, "applicableCount": 3, "hitCount": 1,
+             "source": "samples/project-facts.sample.json（内置样例）", "results": []},
+  "normalized": {"ruleId": "AUDIT-BID-BOND-001", "version": "1.0.0"}
+}
+```
+
+## 10. 项目事实
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/projects/{projectId}/facts` | 导入事实：`{"facts":[...], "replace": false}`，按 `objectType+objectKey` upsert |
+| POST | `/v1/projects/{projectId}/facts/sample` | 导入内置样例事实（9 条，整体替换），便于一键演示 |
+| GET | `/v1/projects/{projectId}/facts` | 查询项目事实 |
+| DELETE | `/v1/projects/{projectId}/facts` | 清空项目事实 |
+
+事实对象：
+
+```json
+{
+  "objectType": "Bid",
+  "objectKey": "BID-2026-001",
+  "stage": "投标",
+  "projectType": "工程",
+  "attributes": {
+    "bid": {"bondAmount": 500000, "controlPrice": 20000000, "validityDays": 90, "openDate": "2026-01-20"},
+    "bidder": {"name": "华越建设集团有限公司", "qualificationExpiry": "2026-06-30", "qualificationNo": "D123456789"}
+  },
+  "evidence": [{"documentTitle": "工程采购管理办法", "clauseNo": "第五条"}],
+  "source": "samples/project-facts.sample.json"
+}
+```
+
+## 11. 筛查、疑点与推理链
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/projects/{projectId}/screenings` | 发起规则筛查：`{"ruleIds":[], "ruleVersionIds":[], "asOf": "..."}`，**202 + jobId** |
+| GET | `/v1/findings?projectId&jobId&objectType&objectKey&riskLevel&status` | 疑点列表 |
+| GET | `/v1/findings/{findingId}` | 疑点详情：冻结规则快照、条款依据、全部竞争推理链 |
+| GET | `/v1/findings/{findingId}/trace` | 推理链：SELECTED/SUPPRESSED、事实快照、判断步骤、条款坐标 |
+
+任务结果（`GET /v1/jobs/{jobId}` 的 `result`）示例：
+
+```json
+{
+  "projectId": "...", "asOf": "2026-12-15T08:05:00+00:00", "engine": "rule-engine:v1",
+  "graphBackend": "memory", "factObjects": 9,
+  "ruleVersions": [{"ruleId": "AUDIT-BID-BOND-001", "version": "1.0.0", "priority": 100, "checksum": "..."}],
+  "skippedRules": [{"ruleId": "AUDIT-BID-VALIDITY-EXPIRED", "version": "1.0.0", "reason": "RULE_EXPIRED", "detail": "..."}],
+  "summary": {"evaluatedRules": 6, "evaluatedObjectRulePairs": 14, "hits": 6,
+              "findings": 6, "suppressed": 0, "traces": 6},
+  "arbitration": [{"objectType": "Bid", "objectKey": "BID-2026-001", "findingType": "投标保证金超限",
+                   "selected": {"ruleId": "AUDIT-BID-BOND-CTRL-007", "version": "1.0.0", "priority": 200, "findingId": "..."},
+                   "suppressed": [{"ruleId": "AUDIT-BID-BOND-001", "version": "1.1.0", "priority": 100}]}],
+  "warnings": []
+}
+```
+
+推理链关键字段：`decision`（SELECTED/SUPPRESSED）、`suppressedByTraceId`、`steps[]`
+（`index/action/detail/result`）、`factSnapshot`、`legalBasis[]`（`ref/resolved/page/bbox/clauseId`）。
+
+## 12. 尚未提供的接口
+
+条款比对、影响分析、变更集、快照与整体回退（Task 4 Step 5）、复核、报告与导出、
+模型筛查与融合、受控图查询模板仍未实现，本阶段不提供占位实现。

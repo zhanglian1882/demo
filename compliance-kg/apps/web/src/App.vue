@@ -42,6 +42,8 @@ onMounted(refresh)
       <nav class="app-nav">
         <router-link to="/">项目列表</router-link>
         <router-link to="/documents">文档与条款</router-link>
+        <router-link to="/rules">规则管理</router-link>
+        <router-link to="/findings">筛查与疑点</router-link>
         <router-link to="/graph">图谱视图</router-link>
         <router-link to="/smoke">图库冒烟</router-link>
       </nav>

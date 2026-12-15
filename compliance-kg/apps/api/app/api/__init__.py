@@ -2,7 +2,18 @@
 
 from fastapi import APIRouter
 
-from app.api import documents, domain_packs, graph, health, jobs, projects, tenants
+from app.api import (
+    documents,
+    domain_packs,
+    facts,
+    findings,
+    graph,
+    health,
+    jobs,
+    projects,
+    rules,
+    tenants,
+)
 
 api_router = APIRouter()
 api_router.include_router(tenants.router)
@@ -11,5 +22,8 @@ api_router.include_router(documents.router)
 api_router.include_router(jobs.router)
 api_router.include_router(graph.router)
 api_router.include_router(domain_packs.router)
+api_router.include_router(rules.router)
+api_router.include_router(facts.router)
+api_router.include_router(findings.router)
 
 __all__ = ["api_router", "health"]

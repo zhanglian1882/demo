@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://compliance-kg.local/schemas/rule.schema.json",
+  "title": "Compliance Rule DSL",
+  "description": "规则 DSL 最小结构：只允许白名单字段与算子，不承载任意表达式或脚本。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ruleId",
+    "version",
+    "name",
+    "domainPack",
+    "applicableCondition",
+    "judgementLogic",
+    "conclusion",
+    "legalBasis",
+    "priority",
+    "effectiveFrom",
+    "effectiveTo",
+    "status"
+  ],
+  "properties": {
+    "ruleId": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{2,63}$",
+      "description": "业务规则标识，租户内唯一"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "语义化版本；同一规则内容变化必须新建版本"
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "domainPack": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "applicableCondition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["objectType", "projectTypes", "stages", "predicates"],
+      "properties": {
+        "objectType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "projectTypes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "uniqueItems": true
+        },
+        "stages": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "uniqueItems": true
+        },
+        "predicates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "op"],
+            "properties": {
+              "field": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "op": {
+                "enum": ["exists", "not_exists", "eq", "ne", "in", "gte", "lte", "gt", "lt"]
+              },
+              "value": {},
+              "ref": { "type": ["string", "null"], "minLength": 3, "maxLength": 128 }
+            }
+          }
+        }
+      }
+    },
+    "judgementLogic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operator", "parameters"],
+      "properties": {
+        "operator": {
+          "enum": ["numeric_compare", "time_compare", "consistency", "existence", "path"]
+        },
+        "parameters": { "type": "object" }
+      }
+    },
+    "conclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["findingType", "riskLevel", "descriptionTemplate"],
+      "properties": {
+        "findingType": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "riskLevel": { "enum": ["low", "medium", "high", "critical"] },
+        "descriptionTemplate": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      }
+    },
+    "legalBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clauseRefs"],
+      "properties": {
+        "clauseRefs": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 3, "maxLength": 300 }
+        }
+      }
+    },
+    "priority": { "type": "integer", "minimum": 0, "maximum": 1000 },
+    "effectiveFrom": { "type": "string", "format": "date-time" },
+    "effectiveTo": { "type": ["string", "null"], "format": "date-time" },
+    "status": { "enum": ["draft", "active", "disabled"] }
+  }
+}

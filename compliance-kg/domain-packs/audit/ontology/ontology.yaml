@@ -62,3 +62,36 @@ constraints:
   - id: ck_payment_not_exceed_contract
     target: Payment
     expression: paymentAmount <= Contract.contractAmount
+
+# 规则字段白名单：规则 DSL 只能引用下列字段（按对象类型分组）。
+# 校验器与规则引擎都以此为准；新增字段先改这里，再改规则。
+ruleFields:
+  Bid:
+    - bid.bondAmount
+    - bid.controlPrice
+    - bid.validityDays
+    - bid.openDate
+    - bidder.name
+    - bidder.qualificationExpiry
+    - bidder.qualificationNo
+  Contract:
+    - contract.amount
+    - contract.signDate
+    - award.noticeDate
+    - award.winnerName
+    - invoice.amount
+    - payment.amount
+  Award:
+    - award.noticeDate
+    - award.winnerName
+    - winner.qualificationNo
+  Invoice:
+    - invoice.amount
+    - invoice.number
+    - contract.amount
+    - payment.amount
+  Payment:
+    - payment.amount
+    - payment.contractKey
+    - contract.amount
+

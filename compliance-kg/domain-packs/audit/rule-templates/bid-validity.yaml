@@ -1,0 +1,32 @@
+# 规则模板：投标有效期
+# 样例规则（自拟）：投标有效期不得少于 30 日。
+ruleId: AUDIT-BID-VALIDITY-002
+version: 1.0.0
+name: 投标有效期不足
+domainPack: audit
+applicableCondition:
+  objectType: Bid
+  projectTypes: [工程, 服务, 货物]
+  stages: [投标]
+  predicates:
+    - field: bid.validityDays
+      op: exists
+judgementLogic:
+  operator: numeric_compare
+  parameters:
+    left: bid.validityDays
+    right: 30
+    comparison: gte
+    tolerance: 0
+    onMissing: finding
+conclusion:
+  findingType: 投标有效期不足
+  riskLevel: medium
+  descriptionTemplate: 投标有效期 {bid.validityDays} 天，少于要求的 30 天
+legalBasis:
+  clauseRefs:
+    - 招标投标法#第二十三条
+priority: 90
+effectiveFrom: 2026-01-01T00:00:00+08:00
+effectiveTo: null
+status: active

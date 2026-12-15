@@ -244,3 +244,181 @@ class SubgraphOut(CamelModel):
     backend: str
     root: dict[str, str]
 
+
+# ---- 规则 ---------------------------------------------------------
+class RuleVersionOut(CamelModel):
+    id: str
+    rule_id: str
+    version: str
+    name: str
+    domain_pack: str
+    applicable_condition: dict[str, Any]
+    judgement_logic: dict[str, Any]
+    conclusion: dict[str, Any]
+    legal_basis: dict[str, Any]
+    priority: int
+    effective_from: datetime
+    effective_to: datetime | None
+    status: str
+    checksum: str
+    validation: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class RuleDefinitionOut(CamelModel):
+    id: str
+    rule_id: str
+    name: str
+    domain_pack: str
+    status: str
+    latest_version: str | None
+    created_at: datetime
+    updated_at: datetime
+    versions: list[RuleVersionOut] = Field(default_factory=list)
+
+
+class RuleDefinitionSummaryOut(CamelModel):
+    id: str
+    rule_id: str
+    name: str
+    domain_pack: str
+    status: str
+    latest_version: str | None
+    priority: int | None = None
+    finding_type: str | None = None
+    version_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class RuleValidateRequest(CamelModel):
+    rule: dict[str, Any] | None = Field(
+        default=None, description="待校验的规则 DSL；不传则校验已落库版本"
+    )
+    version_id: str | None = Field(
+        default=None, description="校验已落库版本；不传则取该规则最新版本"
+    )
+    sample_facts: list[dict[str, Any]] = Field(
+        default_factory=list, description="样例事实，用于试算命中结果"
+    )
+
+
+class RuleValidateOut(CamelModel):
+    valid: bool
+    rule_id: str | None = None
+    version: str | None = None
+    errors: list[dict[str, Any]] = Field(default_factory=list)
+    warnings: list[dict[str, Any]] = Field(default_factory=list)
+    conflicts: list[dict[str, Any]] = Field(default_factory=list)
+    dry_run: dict[str, Any] = Field(default_factory=dict)
+    normalized: dict[str, Any] | None = None
+
+
+class RuleStatusUpdate(CamelModel):
+    status: str = Field(
+        pattern="^(draft|active|disabled)$", description="draft / active / disabled"
+    )
+
+
+# ---- 项目事实 -----------------------------------------------------
+class ProjectFactIn(CamelModel):
+    object_type: str = Field(min_length=1, max_length=64)
+    object_key: str = Field(min_length=1, max_length=128)
+    stage: str | None = Field(default=None, max_length=64)
+    project_type: str | None = Field(default=None, max_length=64)
+    attributes: dict[str, Any] = Field(default_factory=dict)
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    source: str | None = Field(default=None, max_length=64)
+
+
+class ProjectFactsImport(CamelModel):
+    facts: list[ProjectFactIn] = Field(min_length=1)
+    replace: bool = False
+
+
+class ProjectFactOut(CamelModel):
+    id: str
+    project_id: str
+    object_type: str
+    object_key: str
+    stage: str | None
+    project_type: str | None
+    attributes: dict[str, Any]
+    evidence: list[dict[str, Any]]
+    source: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectFactsImportOut(CamelModel):
+    project_id: str
+    imported: int
+    total: int
+    replaced: bool
+
+
+# ---- 筛查 / 疑点 / 推理链 ----------------------------------------
+class ScreeningCreate(CamelModel):
+    rule_ids: list[str] = Field(default_factory=list)
+    rule_version_ids: list[str] = Field(default_factory=list)
+    as_of: datetime | None = Field(default=None, description="筛查时点，默认当前 UTC 时间")
+
+
+class FindingOut(CamelModel):
+    id: str
+    project_id: str
+    screening_job_id: str | None
+    object_type: str
+    object_key: str
+    finding_type: str
+    risk_level: str
+    description: str
+    rule_definition_id: str
+    rule_version_id: str
+    rule_id: str
+    rule_version: str
+    rule_checksum: str
+    priority: int
+    status: str
+    rule_snapshot: dict[str, Any]
+    evidence: list[dict[str, Any]]
+    created_at: datetime
+
+
+class InferenceTraceOut(CamelModel):
+    id: str
+    project_id: str
+    screening_job_id: str | None
+    finding_id: str | None
+    rule_definition_id: str
+    rule_version_id: str
+    rule_id: str
+    rule_version: str
+    rule_checksum: str
+    object_type: str
+    object_key: str
+    finding_type: str
+    decision: str
+    reason: str | None
+    suppressed_by_trace_id: str | None
+    step_count: int
+    steps: list[dict[str, Any]]
+    fact_snapshot: dict[str, Any]
+    legal_basis: list[dict[str, Any]]
+    engine: str
+    created_at: datetime
+
+
+class FindingDetailOut(FindingOut):
+    traces: list[InferenceTraceOut] = Field(default_factory=list)
+
+
+class FindingTraceOut(CamelModel):
+    finding_id: str
+    object_type: str
+    object_key: str
+    finding_type: str
+    selected_trace_id: str | None
+    traces: list[InferenceTraceOut] = Field(default_factory=list)
+
+

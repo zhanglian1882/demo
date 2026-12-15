@@ -28,3 +28,26 @@ class ProjectStatus(str, Enum):
     DRAFT = "DRAFT"
     ACTIVE = "ACTIVE"
     ARCHIVED = "ARCHIVED"
+
+
+class RuleStatus(str, Enum):
+    """规则版本状态：draft 不参与筛查，active 生效，disabled 由人工禁用。"""
+
+    DRAFT = "draft"
+    ACTIVE = "active"
+    DISABLED = "disabled"
+
+
+class FindingStatus(str, Enum):
+    """疑点状态：第三阶段只落 OPEN，复核流程在后续阶段实现。"""
+
+    OPEN = "OPEN"
+    CONFIRMED = "CONFIRMED"
+    DISMISSED = "DISMISSED"
+
+
+class TraceDecision(str, Enum):
+    """同一对象同一疑点类型的多规则裁决结果。"""
+
+    SELECTED = "SELECTED"
+    SUPPRESSED = "SUPPRESSED"

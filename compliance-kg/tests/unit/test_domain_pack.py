@@ -66,11 +66,11 @@ def test_manifest_contract_has_all_required_fields(audit_pack_dir: Path):
 def test_load_audit_pack_with_lock(audit_pack_dir: Path):
     pack = load_domain_pack(audit_pack_dir, verify_lock=True)
     assert pack.pack_id == "audit"
-    assert pack.version == "0.1.0"
+    assert pack.version == "0.3.0"
     assert pack.locked is True
     assert pack.lock is not None and pack.lock.digest == pack.digest
-    # 7 个引用文件：1 本体 + 2 规则模板 + 2 提示词 + 1 流程 + 1 报告模板
-    assert len(pack.files) == 7
+    # 11 个引用文件：1 本体 + 6 规则模板 + 2 提示词 + 1 流程 + 1 报告模板
+    assert len(pack.files) == 11
     for ref in pack.manifest.all_refs():
         assert pack.path_of(ref).is_file()
 
@@ -154,11 +154,15 @@ def test_lock_is_stable_across_runs(pack_copy: Path):
     first = lock_domain_pack(pack_copy)
     second = lock_domain_pack(pack_copy)
     assert first.digest == second.digest
-    assert first.version == "0.1.0"
+    assert first.version == "0.3.0"
     assert {f.ref for f in first.files} == {
         "ontology/ontology.yaml",
         "rule-templates/bid-bond.yaml",
+        "rule-templates/bid-validity.yaml",
         "rule-templates/bid-qualification.yaml",
+        "rule-templates/contract-sign-deadline.yaml",
+        "rule-templates/invoice-amount-consistency.yaml",
+        "rule-templates/bidder-qualification-existence.yaml",
         "prompts/extraction.md",
         "prompts/screening.md",
         "screening-flow/flow.yaml",
@@ -205,7 +209,11 @@ def test_validate_manifest_data_returns_model(audit_pack_dir: Path):
     assert manifest.screening_flow_ref == "screening-flow/flow.yaml"
     assert manifest.rule_template_refs == [
         "rule-templates/bid-bond.yaml",
+        "rule-templates/bid-validity.yaml",
         "rule-templates/bid-qualification.yaml",
+        "rule-templates/contract-sign-deadline.yaml",
+        "rule-templates/invoice-amount-consistency.yaml",
+        "rule-templates/bidder-qualification-existence.yaml",
     ]
     assert manifest.model_dump(by_alias=True)["packId"] == "audit"
 
@@ -213,6 +221,6 @@ def test_validate_manifest_data_returns_model(audit_pack_dir: Path):
 def test_lock_file_is_json_readable(audit_pack_dir: Path):
     lock = json.loads((audit_pack_dir / "manifest.lock.json").read_text(encoding="utf-8"))
     assert lock["packId"] == "audit"
-    assert lock["version"] == "0.1.0"
-    assert len(lock["files"]) == 7
+    assert lock["version"] == "0.3.0"
+    assert len(lock["files"]) == 11
     assert set(lock) == {"packId", "version", "digest", "files", "lockedAt"}

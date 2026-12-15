@@ -9,6 +9,13 @@ from compliance_core.models.clause import Clause, Entity, ExtractedTriple
 from compliance_core.models.document import Document, DocumentVersion
 from compliance_core.models.job import Job
 from compliance_core.models.project import Project
+from compliance_core.models.rule import (
+    Finding,
+    InferenceTrace,
+    ProjectFact,
+    RuleDefinition,
+    RuleVersion,
+)
 from compliance_core.models.tenant import Tenant
 from compliance_core.models.user import User
 
@@ -20,8 +27,13 @@ __all__ = [
     "DocumentVersion",
     "Entity",
     "ExtractedTriple",
+    "Finding",
+    "InferenceTrace",
     "Job",
     "Project",
+    "ProjectFact",
+    "RuleDefinition",
+    "RuleVersion",
     "Tenant",
     "User",
     "utcnow",

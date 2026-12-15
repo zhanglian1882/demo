@@ -1,0 +1,31 @@
+# 规则模板：中标人资质证书存在性
+# 样例规则（自拟）：中标人必须登记有效资质证书编号。
+ruleId: AUDIT-AWARD-QUAL-006
+version: 1.0.0
+name: 中标人资质证书缺失
+domainPack: audit
+applicableCondition:
+  objectType: Award
+  projectTypes: [工程]
+  stages: [定标]
+  predicates:
+    - field: winner.qualificationNo
+      op: not_exists
+judgementLogic:
+  operator: existence
+  parameters:
+    field: winner.qualificationNo
+    required: true
+    onMissing: finding
+conclusion:
+  findingType: 中标人资质证书缺失
+  riskLevel: high
+  descriptionTemplate: 中标人 {award.winnerName} 未登记资质证书编号
+legalBasis:
+  clauseRefs:
+    - 招标投标法#第二十六条
+    - 工程采购管理办法#第六条
+priority: 88
+effectiveFrom: 2026-01-01T00:00:00+08:00
+effectiveTo: null
+status: active

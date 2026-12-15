@@ -1,0 +1,35 @@
+# 规则模板：合同签订时限
+# 样例规则（自拟）：中标通知书发出后 30 日内签订书面合同。
+ruleId: AUDIT-CONTRACT-SIGN-004
+version: 1.0.0
+name: 合同签订超期
+domainPack: audit
+applicableCondition:
+  objectType: Contract
+  projectTypes: [工程, 服务, 货物]
+  stages: [合同]
+  predicates:
+    - field: contract.signDate
+      op: exists
+    - field: award.noticeDate
+      op: exists
+judgementLogic:
+  operator: time_compare
+  parameters:
+    left: contract.signDate
+    right: award.noticeDate
+    comparison: lte
+    toleranceDays: 30
+    onMissing: finding
+conclusion:
+  findingType: 合同签订超期
+  riskLevel: medium
+  descriptionTemplate: 合同签订日期 {contract.signDate} 距中标通知书 {award.noticeDate} 超过 30 日
+legalBasis:
+  clauseRefs:
+    - 招标投标法#第四十六条
+    - 工程采购管理办法#第十条
+priority: 85
+effectiveFrom: 2026-01-01T00:00:00+08:00
+effectiveTo: null
+status: active

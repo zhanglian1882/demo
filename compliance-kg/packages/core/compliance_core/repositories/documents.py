@@ -160,6 +160,37 @@ class ClauseRepository(TenantScopedRepository):
         )
         return int(self.session.scalar(stmt) or 0)
 
+    def resolve_clause_ref(
+        self, *, clause_no: str, document_title: str | None = None, limit: int = 5
+    ) -> list[tuple[Clause, Document]]:
+        """按「文档标题 + 条款编号」反查条款正本，用于渲染法律依据的页码/坐标。
+
+        同一文档多版本时优先取 version_no 最大的条款，避免历史版本重复命中。
+        """
+        stmt = (
+            select(Clause, Document)
+            .join(Document, Document.id == Clause.document_id)
+            .join(DocumentVersion, DocumentVersion.id == Clause.version_id)
+            .where(
+                Clause.tenant_id == self.tenant_id,
+                Document.tenant_id == self.tenant_id,
+                Clause.clause_no == clause_no,
+            )
+        )
+        if document_title:
+            stmt = stmt.where(Document.title.like(f"%{document_title}%"))
+        stmt = stmt.order_by(
+            Document.created_at.desc(), DocumentVersion.version_no.desc(), Clause.ordinal
+        ).limit(limit)
+        result: list[tuple[Clause, Document]] = []
+        seen_docs: set[str] = set()
+        for clause, document in self.session.execute(stmt).all():
+            if document.id in seen_docs:
+                continue
+            seen_docs.add(document.id)
+            result.append((clause, document))
+        return result
+
     def delete_for_version(self, version_id: str) -> int:
         """重新解析前清空该版本的派生条款（实体/三元组由外键级联删除）。"""
         stmt = delete(Clause).where(

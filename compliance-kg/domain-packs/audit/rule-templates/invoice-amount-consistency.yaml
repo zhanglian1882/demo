@@ -1,0 +1,32 @@
+# 规则模板：发票金额一致性
+# 样例规则（自拟）：发票金额应与合同金额一致（允许 0.01 元舍入误差）。
+ruleId: AUDIT-INVOICE-AMOUNT-005
+version: 1.0.0
+name: 发票金额与合同不一致
+domainPack: audit
+applicableCondition:
+  objectType: Invoice
+  projectTypes: [工程, 服务, 货物]
+  stages: [支付]
+  predicates:
+    - field: invoice.amount
+      op: exists
+judgementLogic:
+  operator: consistency
+  parameters:
+    left: invoice.amount
+    right: contract.amount
+    tolerance: 0.01
+    toleranceRate: 0.0
+    onMissing: finding
+conclusion:
+  findingType: 发票金额与合同不一致
+  riskLevel: high
+  descriptionTemplate: 发票金额 {invoice.amount} 元与合同金额 {contract.amount} 元不一致
+legalBasis:
+  clauseRefs:
+    - 工程采购管理办法#第十二条
+priority: 80
+effectiveFrom: 2026-01-01T00:00:00+08:00
+effectiveTo: null
+status: active

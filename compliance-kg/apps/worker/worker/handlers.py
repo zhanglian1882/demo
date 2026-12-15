@@ -15,9 +15,15 @@ from sqlalchemy.orm import Session
 
 from compliance_core.graph import GraphStore
 from compliance_core.models import Job
-from compliance_core.repositories import DocumentRepository, DocumentVersionRepository
+from compliance_core.repositories import (
+    AuditLogRepository,
+    DocumentRepository,
+    DocumentVersionRepository,
+    ProjectRepository,
+)
 from compliance_ingestion.objectstore import ObjectStore
 from compliance_ingestion.pipeline import PipelineError, run_pipeline
+from compliance_rules.engine import run_screening
 
 
 @dataclass
@@ -92,8 +98,42 @@ def handle_ingestion_pipeline(ctx: JobContext) -> dict[str, Any]:
         raise
 
 
+def handle_rule_screening(ctx: JobContext) -> dict[str, Any]:
+    """规则筛查：读取项目事实 → 执行规则版本 → 写 Finding 与 InferenceTrace。"""
+    payload = ctx.job.payload or {}
+    project_id = payload.get("projectId")
+    if not project_id:
+        raise ValueError("规则筛查任务缺少 projectId")
+    project = ProjectRepository(ctx.session, ctx.job.tenant_id).get(str(project_id))
+    if project is None:
+        raise ValueError(f"项目不存在或不属于当前租户: {project_id}")
+
+    result = run_screening(
+        ctx.session,
+        ctx.graph,
+        tenant_id=ctx.job.tenant_id,
+        project=project,
+        job_id=ctx.job.id,
+        payload=payload,
+    )
+    AuditLogRepository(ctx.session, ctx.job.tenant_id).record(
+        action="screening.completed",
+        object_type="Job",
+        object_id=ctx.job.id,
+        detail={
+            "projectId": project.id,
+            "findings": result["summary"]["findings"],
+            "suppressed": result["summary"]["suppressed"],
+            "ruleVersions": len(result["ruleVersions"]),
+            "skippedRules": len(result["skippedRules"]),
+        },
+    )
+    return result
+
+
 HANDLERS: dict[str, Handler] = {
     "system.noop": handle_noop,
     "graph.smoke": handle_graph_smoke,
     "ingestion.pipeline": handle_ingestion_pipeline,
+    "rule.screening": handle_rule_screening,
 }

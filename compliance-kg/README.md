@@ -1,11 +1,13 @@
-# compliance-kg · 通用合规知识图谱与审计筛查平台（第一阶段）
+# compliance-kg · 通用合规知识图谱与审计筛查平台（第一至第三阶段）
 
-第一阶段（Task 1「项目骨架与领域包契约」）+ 第二阶段（Task 2「文档接入到图谱投影的最小闭环」）
-的可运行实现：模块化单体 API + 异步 Worker + Vue3 控制台，落地多租户正本模型、统一任务状态机、
-领域包契约与版本锁定、文档上传 → 解析 → 条款树 → 规则抽取 → 图谱投影 → 页面查看。
+第一阶段（Task 1「项目骨架与领域包契约」）+ 第二阶段（Task 2「文档接入到图谱投影的最小闭环」）+
+第三阶段（Task 4 前 4 步「规则 DSL 与规则引擎」）的可运行实现：模块化单体 API + 异步 Worker +
+Vue3 控制台，落地多租户正本模型、统一任务状态机、领域包契约与版本锁定、
+文档上传 → 解析 → 条款树 → 规则抽取 → 图谱投影 → 页面查看，以及
+规则 DSL → 校验/冲突预检 → 规则版本 → 规则筛查 → Finding + 推理链 → 页面查看。
 
 > 本目录是新增内容，不与仓库根目录其他目录（`miniapp/`、`web/`、`backend/`、`docs/`）产生任何耦合。
-> 本阶段**不接入模型服务、不调用任何公网大模型**。
+> 本阶段**不接入模型服务、不调用任何公网大模型**；条款比对、影响分析、快照回退留到下一阶段。
 
 ## 1. 目录结构
 
@@ -29,7 +31,8 @@ compliance-kg/
 │       └── job_state.py     # 任务状态机
 ├── packages/ingestion/      # compliance_ingestion：对象存储、PDF/DOCX 解析、条款切分、流水线
 ├── packages/knowledge/      # compliance_knowledge：规则抽取、融合、图谱投影与子图
-├── samples/                 # 自拟样例（PDF + DOCX）与生成脚本
+├── packages/rules/          # compliance_rules：规则 DSL、五算子、校验/冲突预检、规则引擎
+├── samples/                 # 自拟样例（PDF/DOCX + 项目事实 project-facts.sample.json）
 ├── domain-packs/audit/      # 首个领域包（审计）
 │   ├── manifest.yaml + manifest.lock.json
 │   ├── ontology/ rule-templates/ prompts/ screening-flow/ report-templates/
@@ -261,10 +264,143 @@ curl -s "$API/v1/graph/documents/<documentId>/subgraph?depth=4" -H "X-Tenant-Id:
 5. **重复检测按租户全局**：同一份文件无法同时挂到两个项目；跨项目复用需要新的"引用"语义（未实现）。
 6. **子图查询是受限 BFS**：按深度逐层展开、最多 300 节点，未做图算法查询与分页。
 
-## 7. 相关文档
+## 7. 第三阶段：规则 DSL 与规则引擎
+
+### 7.1 链路
+
+```text
+规则模板（domain-packs/audit/rule-templates/*.yaml，6 条）
+   │  ① JSON Schema + 算子/字段白名单 + 静态检查
+   │  ② 样例事实试跑（samples/project-facts.sample.json）
+   │  ③ 冲突预检（同对象 + 同疑点类型 + 条件重叠 → 提示优先级）
+   ▼
+POST /v1/rules/versions（201；内容不可变，同 ruleId+version 重复 409）
+   ▼
+POST /v1/projects/{id}/facts（或 /facts/sample 导入内置样例 9 条对象事实）
+   ▼
+POST /v1/projects/{id}/screenings → 202 + jobId → Worker `rule.screening`
+   │  ④ 按租户读取规则版本 + 项目事实；禁用/草稿/过期/条件不匹配 → 跳过并记录原因
+   │  ⑤ 五个白名单算子执行；命中形成候选
+   │  ⑥ 同 (对象, 疑点类型) 多规则命中 → priority 降序裁决，其余 SUPPRESSED 留痕
+   │  ⑦ 写 Finding（冻结 ruleVersionId + ruleSnapshot + checksum + 条款坐标）
+   │     与 InferenceTrace（规则版本、事实快照、判断步骤、条款出处与坐标）
+   ▼
+页面：规则管理 / 规则筛查与疑点（详情 + 推理链）
+```
+
+### 7.2 规则 DSL 与算子
+
+字段与设计文档一致：`ruleId`、`version`、`name`、`domainPack`、`applicableCondition`、
+`judgementLogic`、`conclusion`、`legalBasis`、`priority`、`effectiveFrom`、`effectiveTo`、`status`。
+只允许五个算子，参数只接受“字段路径 + 字面量 + 系数”，不执行表达式或脚本：
+
+| 算子 | 参数（白名单） | 命中条件 |
+|---|---|---|
+| `numeric_compare` | left、right、multiplier、comparison、tolerance、onMissing | 数值比较不满足（如保证金 > 控制价 × 2%） |
+| `time_compare` | left、right、comparison、toleranceDays、onMissing | 时间比较不满足（如资质到期日早于开标日、签约超 30 日） |
+| `consistency` | left、right、tolerance、toleranceRate、onMissing | 两值差异超过绝对/相对容差（如发票与合同金额不一致） |
+| `existence` | field、required、expected、onMissing | 必填字段缺失或期望值不匹配（如中标人资质证书编号缺失） |
+| `path` | relation、toType、toKey、maxHops(1-3)、onMissing | 图上门路径未找到（按租户过滤，BFS 最多 3 跳） |
+
+字段白名单来自 `domain-packs/audit/ontology/ontology.yaml` 的 `ruleFields`；
+数值支持千分位、百分号、万元/亿元，日期支持 ISO 与 `YYYY年M月D日`。
+
+### 7.3 校验与冲突预检
+
+`POST /v1/rules/{ruleId}/validate` 返回：
+
+- `errors`：Schema、算子/参数白名单、字段白名单、生效窗口、版本号等错误；
+- `warnings`：描述模板未知占位符、条款引用格式等提示；
+- `conflicts`：与已有 active 规则对象类型/疑点类型相同且阶段、项目类型重叠时给出提示，
+  **不阻断创建**，由人工确认优先级；
+- `dryRun`：对内置样例事实（或请求传入的 `sampleFacts`）试跑，输出对象数、适用数、命中数、
+  每个对象的判断步骤。
+
+### 7.4 版本、优先级与历史冻结
+
+- 规则内容不可变：`POST /v1/rules/versions` 只新增版本；同 `ruleId+version` 返回 409；
+- `POST /v1/rules/{ruleId}/versions/{version}/status` 只切换 `draft/active/disabled`；
+- 筛查默认取每个 `ruleId` 的最新版本，只有 `active` 且命中生效窗口才执行；
+- `Finding` 保存命中的 `ruleVersionId`、完整 `ruleSnapshot` 与 `ruleChecksum`，
+  后续新建版本/禁用规则**不会改写历史结论**；
+- 同一对象同一疑点类型多条命中时按 `priority` 数值降序裁决（数值大者优先），
+  未采纳的规则仍写 `InferenceTrace(decision=SUPPRESSED, suppressedByTraceId=...)`。
+
+### 7.5 新增接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/rules/versions` | 创建规则版本（201；重复 409；校验失败 422 + details） |
+| POST | `/v1/rules/{ruleId}/validate` | 校验 + 样例试跑 + 冲突预检（不落库） |
+| GET | `/v1/rules` | 规则列表（最新版本、优先级、疑点类型、版本数、状态） |
+| GET | `/v1/rules/{ruleId}` | 规则详情与全部版本 |
+| POST | `/v1/rules/{ruleId}/versions/{version}/status` | 启用/禁用（不修改内容） |
+| POST | `/v1/projects/{projectId}/facts` | 导入项目事实（按 objectType+objectKey upsert，可整体替换） |
+| POST | `/v1/projects/{projectId}/facts/sample` | 导入内置样例事实（9 条，整体替换） |
+| GET | `/v1/projects/{projectId}/facts` | 查询项目事实 |
+| POST | `/v1/projects/{projectId}/screenings` | 发起规则筛查（202 + jobId） |
+| GET | `/v1/findings?projectId&jobId&riskLevel&status` | 疑点列表 |
+| GET | `/v1/findings/{findingId}` | 疑点详情 + 冻结规则版本 + 条款依据 + 全部竞争推理链 |
+| GET | `/v1/findings/{findingId}/trace` | 推理链（SELECTED / SUPPRESSED、步骤、条款坐标） |
+
+### 7.6 本地端到端演示
+
+```bash
+# 0) 迁移（SQLite 本地演示；生产用 PostgreSQL）
+DATABASE_URL=sqlite:///./var/dev.db .venv/bin/alembic upgrade head
+
+# 1) 启动 API 与前端
+DATABASE_URL=sqlite:///./var/dev.db GRAPH_BACKEND=memory make api
+cd apps/web && npm run dev            # http://127.0.0.1:5173/rules 与 /findings
+
+# 2) 创建租户/项目后，导入 6 条规则（YAML → JSON 后 POST /v1/rules/versions）
+#    或直接使用页面「规则管理 → 新建规则版本 → 填充示例」
+# 3) 页面「筛查与疑点 → 导入内置样例事实 → 发起规则筛查」，
+#    或命令行：
+curl -X POST $API/v1/projects/$PA/facts/sample -H "X-Tenant-Id: $TA"
+curl -X POST $API/v1/projects/$PA/screenings -H "X-Tenant-Id: $TA" -H 'Content-Type: application/json' -d '{}'
+DATABASE_URL=sqlite:///./var/dev.db GRAPH_BACKEND=memory .venv/bin/python -m worker.main --max-jobs 2
+
+# 4) 查询
+curl -s "$API/v1/findings?projectId=$PA" -H "X-Tenant-Id: $TA"
+curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
+```
+
+### 7.7 本阶段实测结果（2026-12-15，本次执行环境）
+
+| 项 | 命令/方式 | 结果 |
+|---|---|---|
+| 全量测试 | `.venv/bin/python -m pytest -q` | **114 passed, 6 skipped**（6 个跳过均为 Neo4j 集成用例） |
+| 迁移 0003 | SQLite 实际 `alembic upgrade head` | 通过，新增 5 张表；PG 离线 DDL 共 399 行 |
+| 规则模板校验 | 6 条 `rule-templates/*.yaml` + 样例事实 | 6 条全部 valid，每条各命中 1 个样例对象 |
+| 首次筛查 | 6 条规则 + 9 条事实 + 样例 PDF | `evaluatedRules=6`、`hits=6`、`findings=6`、`suppressed=0`、`traces=6` |
+| 法律依据坐标 | `GET /v1/findings/{id}/trace` | `工程采购管理办法#第五条` → `page=2`、`bbox=[56.0,155.54,361.08,169.91]`；外部法规标注未定位 |
+| 冲突预检 | 新建 1.5% 内控规则 | 返回与 `AUDIT-BID-BOND-001` 的冲突提示，仍允许创建 |
+| 优先级裁决 | 内控规则 priority=200，保证金 1.1.0 priority=100 | BID-2026-001 采纳内控规则；保证金规则 trace `SUPPRESSED`、`suppressedByTraceId` 指向采纳链、末步 `priority_arbitration` |
+| 历史冻结 | 创建 1.1.0 后查旧 Finding | 仍为 `1.0.0` + 原 checksum，`ruleSnapshot.version=1.0.0` |
+| 禁用/过期 | 禁用内控规则 + 创建过期规则后再筛查 | `skippedRules` 返回 `RULE_DISABLED`、`RULE_EXPIRED`，其余规则正常执行 |
+| 跨租户 | 乙租户查甲的规则/疑点/推理链 | 列表 `[]`；详情与 trace 均 `404` |
+| 前端页面 | 浏览器实测 `/rules`、`/findings` | 通过：规则版本与不可变 JSON、疑点详情、条款页码/bbox、SELECTED 推理步骤均可见 |
+| PostgreSQL / Neo4j 服务 | 真实实例 | **仍未启动**：本环境无 Docker；PG 只有离线 DDL + SQLite 等价执行，Neo4j 用例跳过 |
+
+### 7.8 已知限制（第三阶段）
+
+1. **规则编辑页只解析 JSON**：后端同时支持 YAML/JSON，但前端未引入 YAML 解析库，
+   YAML 需通过 API/CLI 提交；页面提供「填充示例」。
+2. **未实现条款比对、影响分析、变更集、快照与整体回退**（Task 4 Step 5 留给下一阶段）。
+3. **规则执行是单进程 Worker**：无 `FOR UPDATE SKIP LOCKED`、无重试退避与分布式锁；
+   重复发起筛查会产生新的 Finding（历史记录保留，不做覆盖）。
+4. **路径算子未接入样例规则**：实现与测试已覆盖（含租户隔离），但 6 条领域包规则只用到前四个算子。
+5. **法律依据定位依赖本租户条款库**：仅能解析已上传并解析成功的文档条款；
+   外部法规未入库时如实标记“未定位”，不会伪造坐标。
+6. **未实现复核、报告、模型筛查**（Task 5/6）；`Finding.status` 目前固定 `OPEN`。
+
+## 8. 相关文档
 
 - [架构说明](docs/architecture/overview.md)
 - [接口清单](docs/api/rest.md)
+- [规则 DSL 与引擎](docs/rules.md)
 - [运维手册](docs/operations/runbook.md)
 - [第一阶段验收记录](docs/acceptance/stage1.md)
 - [第二阶段验收记录](docs/acceptance/stage2.md)
+- [第三阶段验收记录](docs/acceptance/stage3.md)
