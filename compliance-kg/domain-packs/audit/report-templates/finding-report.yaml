@@ -1,0 +1,32 @@
+# 疑点清单报告模板（第一阶段只登记结构，导出能力在 Task 6 实现）
+templateId: audit.finding-report
+version: 0.1.0
+format: docx
+variables:
+  - projectName
+  - projectCode
+  - screeningDate
+  - rulePackageVersion
+  - modelVersion
+  - findings
+sections:
+  - id: cover
+    title: 审计疑点筛查报告
+    fields: [projectName, projectCode, screeningDate]
+  - id: basis
+    title: 筛查依据
+    description: 列明领域包版本、规则集版本与模型版本；三者必须与任务记录一致
+  - id: summary
+    title: 疑点汇总
+    fields: [findingCount, riskDistribution]
+  - id: detail
+    title: 疑点明细
+    table:
+      columns: [序号, 环节, 疑点类型, 风险等级, 依据条款, 原文位置, 复核结论]
+  - id: appendix
+    title: 附录
+    description: 证据摘录与坐标截图索引
+exportPolicy:
+  requireReviewedFindings: true
+  watermark: true
+  auditExport: true

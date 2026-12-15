@@ -1,0 +1,26 @@
+"""仓储层：所有查询必须显式带租户条件。
+
+隔离策略（第一阶段）：
+- 所有面向业务的仓储继承 TenantScopedRepository，构造时绑定 tenant_id；
+- 每个读写语句都强制附加 `tenant_id = :tenant_id`，不存在"忘记加过滤"的路径；
+- 跨租户访问统一表现为"找不到"（None / 空列表），由 API 层转 404，
+  不返回 403，避免泄露对象存在性。
+
+PostgreSQL 行级安全（RLS）作为 Task 7 的加固项，本阶段不启用，
+因此隔离正确性依赖本层 + 测试用例（tests/integration/test_api_tenant_isolation.py）。
+"""
+
+from compliance_core.repositories.audit import AuditLogRepository
+from compliance_core.repositories.base import TenantScopedRepository
+from compliance_core.repositories.jobs import JobRepository, JobQueue
+from compliance_core.repositories.projects import ProjectRepository
+from compliance_core.repositories.tenants import TenantRepository
+
+__all__ = [
+    "AuditLogRepository",
+    "JobQueue",
+    "JobRepository",
+    "ProjectRepository",
+    "TenantRepository",
+    "TenantScopedRepository",
+]

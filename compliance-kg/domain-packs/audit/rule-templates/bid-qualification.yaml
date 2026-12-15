@@ -1,0 +1,31 @@
+# 规则模板：投标人资质有效性
+# 本阶段仅登记契约，不执行。
+ruleId: AUDIT-BID-QUAL-002
+version: 0.1.0
+name: 投标人资质过期或缺失
+domainPack: audit
+applicableCondition:
+  objectType: Bid
+  projectTypes: [工程]
+  stages: [投标]
+  predicates:
+    - field: bidder.qualificationExpiry
+      op: gte
+      ref: bid.openDate
+judgementLogic:
+  operator: time_compare
+  parameters:
+    left: bidder.qualificationExpiry
+    right: bid.openDate
+    onMissing: finding
+conclusion:
+  findingType: 资质有效期异常
+  riskLevel: high
+  descriptionTemplate: 投标人资质有效期 {bidder.qualificationExpiry} 早于开标日期 {bid.openDate}
+legalBasis:
+  clauseRefs:
+    - 招标投标法#第二十六条
+priority: 90
+effectiveFrom: 2026-01-01T00:00:00+08:00
+effectiveTo: null
+status: draft

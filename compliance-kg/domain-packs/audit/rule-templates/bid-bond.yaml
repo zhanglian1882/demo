@@ -1,0 +1,32 @@
+# 规则模板：投标保证金金额与比例
+# 本阶段仅作为领域包契约内容登记；规则引擎（Task 4）尚未实现执行。
+ruleId: AUDIT-BID-BOND-001
+version: 0.1.0
+name: 投标保证金超额或缺失
+domainPack: audit
+applicableCondition:
+  objectType: Bid
+  projectTypes: [工程, 服务, 货物]
+  stages: [投标]
+  predicates:
+    - field: bid.bondAmount
+      op: lte
+      ref: bid.controlPrice * 0.02
+judgementLogic:
+  operator: numeric_compare
+  parameters:
+    left: bid.bondAmount
+    right: bid.controlPrice * 0.02
+    tolerance: 0.0
+    onMissing: finding
+conclusion:
+  findingType: 投标保证金超限
+  riskLevel: medium
+  descriptionTemplate: 投标保证金 {bid.bondAmount} 元，超过控制价 {bid.controlPrice} 元的 2%
+legalBasis:
+  clauseRefs:
+    - 招标投标法实施条例#第二十六条
+priority: 100
+effectiveFrom: 2026-01-01T00:00:00+08:00
+effectiveTo: null
+status: draft

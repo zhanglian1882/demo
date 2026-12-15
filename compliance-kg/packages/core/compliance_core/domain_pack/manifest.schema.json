@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://compliance-kg.local/schemas/domain-pack-manifest.json",
+  "title": "DomainPackManifest",
+  "description": "领域包 manifest 契约。核心平台只认本 Schema，不认具体领域名词。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "packId",
+    "version",
+    "ontologyRef",
+    "ruleTemplateRefs",
+    "promptRefs",
+    "screeningFlowRef",
+    "reportTemplateRefs"
+  ],
+  "properties": {
+    "packId": {
+      "type": "string",
+      "description": "领域包标识，小写字母开头，允许数字与中划线",
+      "pattern": "^[a-z][a-z0-9-]{1,63}$"
+    },
+    "version": {
+      "type": "string",
+      "description": "语义化版本 MAJOR.MINOR.PATCH",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "displayName": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "ontologyRef": {
+      "$ref": "#/$defs/packRef"
+    },
+    "ruleTemplateRefs": {
+      "type": "array",
+      "minItems": 1,
+      "description": "规则模板文件列表（规则 DSL 模板，本阶段只登记不执行）",
+      "items": {
+        "$ref": "#/$defs/packRef"
+      }
+    },
+    "promptRefs": {
+      "type": "array",
+      "minItems": 1,
+      "description": "提示词文件列表；本阶段不调用任何模型服务，仅登记与锁定版本",
+      "items": {
+        "$ref": "#/$defs/packRef"
+      }
+    },
+    "screeningFlowRef": {
+      "$ref": "#/$defs/packRef"
+    },
+    "reportTemplateRefs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/packRef"
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "领域包自述信息，平台不解释其内容",
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "packRef": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "description": "领域包内相对路径，禁止绝对路径与 .. 回溯",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+    }
+  }
+}

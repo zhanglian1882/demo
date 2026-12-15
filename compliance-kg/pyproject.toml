@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "compliance-kg"
+version = "0.1.0"
+description = "通用合规知识图谱与审计筛查平台（第一阶段：骨架与领域包契约）"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30,<1.0",
+    "pydantic>=2.7,<3.0",
+    "sqlalchemy>=2.0.30,<2.1",
+    "alembic>=1.13,<2.0",
+    "psycopg[binary]>=3.1,<4.0",
+    "neo4j>=5.20,<6.0",
+    "pyyaml>=6.0,<7.0",
+    "jsonschema>=4.21,<5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2,<9.0",
+    "httpx>=0.27,<1.0",
+]
+
+[tool.setuptools]
+packages = [
+    "compliance_core",
+    "compliance_core.models",
+    "compliance_core.repositories",
+    "compliance_core.domain_pack",
+    "compliance_core.graph",
+    "app",
+    "app.api",
+    "worker",
+]
+
+[tool.setuptools.package-dir]
+compliance_core = "packages/core/compliance_core"
+"compliance_core.models" = "packages/core/compliance_core/models"
+"compliance_core.repositories" = "packages/core/compliance_core/repositories"
+"compliance_core.domain_pack" = "packages/core/compliance_core/domain_pack"
+"compliance_core.graph" = "packages/core/compliance_core/graph"
+app = "apps/api/app"
+"app.api" = "apps/api/app/api"
+worker = "apps/worker/worker"
+
+[tool.setuptools.package-data]
+compliance_core = ["domain_pack/manifest.schema.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "integration: 需要外部依赖（Neo4j/PostgreSQL 等）的集成测试",
+]

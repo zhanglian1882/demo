@@ -1,0 +1,49 @@
+# 审计筛查流程（第一阶段只登记流程与衔接关系，不执行）
+flowId: audit.screening
+version: 0.1.0
+domainPack: audit
+stages:
+  - id: intake
+    name: 资料接入
+    jobType: ingestion.intake
+    produces: [DocumentVersion]
+  - id: parse
+    name: 文档解析
+    jobType: ingestion.parse
+    produces: [ParsedDocument]
+  - id: extract
+    name: 知识抽取
+    jobType: knowledge.extract
+    produces: [CandidateTriple]
+  - id: fuse
+    name: 实体融合与校验
+    jobType: knowledge.fuse
+    produces: [FusedTriple, ValidationReport]
+  - id: rule-screening
+    name: 规则引擎筛查
+    jobType: screening.rules
+    produces: [RuleFinding]
+  - id: model-screening
+    name: 模型语义筛查
+    jobType: screening.model
+    produces: [ModelFinding]
+  - id: merge
+    name: 结果融合
+    jobType: screening.merge
+    produces: [FusedFinding]
+  - id: review
+    name: 人工复核
+    jobType: review.workbench
+    produces: [ReviewDecision]
+  - id: report
+    name: 报告与底稿
+    jobType: reporting.export
+    produces: [Report]
+mergeStrategy:
+  keyFields: [projectId, stage, objectType, findingType]
+  onConflict: manual_review
+  onEngineFailure: mark_incomplete
+  confidencePolicy:
+    bothAgree: promote
+    onlyRule: keep_rule_confidence
+    onlyModel: cap_at_medium

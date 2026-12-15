@@ -1,0 +1,43 @@
+{
+  "digest": "f51047223211be851231bc9da2c5af6d861ca1c185c98db2804733b0cfcb58db",
+  "files": [
+    {
+      "ref": "ontology/ontology.yaml",
+      "sha256": "676e5a403728923f8bd9e701a5df95ed0d7b48e28fc61a8ae3a51e1a558fc76d",
+      "size": 1799
+    },
+    {
+      "ref": "rule-templates/bid-bond.yaml",
+      "sha256": "16d321b61f193781983ec05c14693c5b6aff317ff4b805f06be6c232a562260f",
+      "size": 930
+    },
+    {
+      "ref": "rule-templates/bid-qualification.yaml",
+      "sha256": "7f3c6ffcbccb28ae5603fed77031235278d2f18f67287f3829dcc35989c9b23a",
+      "size": 823
+    },
+    {
+      "ref": "prompts/extraction.md",
+      "sha256": "ff4785dd90064f0368b8dae4de3d4a93a371d53208ab2e0bb25cbe52c34897f7",
+      "size": 841
+    },
+    {
+      "ref": "prompts/screening.md",
+      "sha256": "2b5224ce331fa7982a2cd8e7488047fe96408a29e3ae68f234502857b433bdf7",
+      "size": 858
+    },
+    {
+      "ref": "screening-flow/flow.yaml",
+      "sha256": "38821c86b0c91364af8d3dfcdfd9d9f7c94fa4c72246837e2145dd41f669ecdd",
+      "size": 1314
+    },
+    {
+      "ref": "report-templates/finding-report.yaml",
+      "sha256": "7ef7df7951fbf660b4e474b260fd0ff98a0798498f05af9e8d6084581cbb2ece",
+      "size": 934
+    }
+  ],
+  "lockedAt": "2026-12-15T07:23:29+00:00",
+  "packId": "audit",
+  "version": "0.1.0"
+}

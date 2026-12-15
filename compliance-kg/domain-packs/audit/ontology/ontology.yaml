@@ -1,0 +1,64 @@
+# 工程审计领域本体（第一阶段最小版本，仅用于契约登记与后续抽取对齐）
+ontologyVersion: 0.1.0
+domainPack: audit
+entityTypes:
+  - name: Project
+    displayName: 审计项目
+    businessKey: projectNo
+    requiredProperties: [projectName, projectType]
+  - name: Tender
+    displayName: 招标
+    businessKey: tenderNo
+    requiredProperties: [tenderMode, publishDate]
+  - name: Bid
+    displayName: 投标
+    businessKey: bidNo
+    requiredProperties: [bidderName, bidAmount]
+  - name: Award
+    displayName: 定标
+    businessKey: awardNo
+    requiredProperties: [winnerName, awardAmount]
+  - name: Contract
+    displayName: 合同
+    businessKey: contractNo
+    requiredProperties: [partyA, partyB, contractAmount]
+  - name: Acceptance
+    displayName: 验收
+    businessKey: acceptanceNo
+    requiredProperties: [acceptanceDate, acceptanceResult]
+  - name: Payment
+    displayName: 支付
+    businessKey: paymentNo
+    requiredProperties: [paymentAmount, paymentDate]
+  - name: Subject
+    displayName: 主体
+    businessKey: unifiedSocialCreditCode
+    requiredProperties: [subjectName]
+relationTypes:
+  - name: BIDS_FOR
+    displayName: 投标对象
+    source: Bid
+    target: Tender
+  - name: AWARDED_TO
+    displayName: 中标主体
+    source: Award
+    target: Subject
+  - name: SIGNS
+    displayName: 签订合同
+    source: Subject
+    target: Contract
+  - name: ACCEPTS
+    displayName: 验收对应合同
+    source: Acceptance
+    target: Contract
+  - name: PAYS
+    displayName: 支付对应合同
+    source: Payment
+    target: Contract
+constraints:
+  - id: ck_bid_amount_positive
+    target: Bid
+    expression: bidAmount > 0
+  - id: ck_payment_not_exceed_contract
+    target: Payment
+    expression: paymentAmount <= Contract.contractAmount

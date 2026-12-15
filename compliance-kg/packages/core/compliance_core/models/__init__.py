@@ -1,0 +1,13 @@
+"""正本模型聚合导出。
+
+导入本模块即完成全部 mapper 注册，供 alembic 与 Base.metadata.create_all 使用。
+"""
+
+from compliance_core.models.audit import AuditLog
+from compliance_core.models.base import Base, utcnow
+from compliance_core.models.job import Job
+from compliance_core.models.project import Project
+from compliance_core.models.tenant import Tenant
+from compliance_core.models.user import User
+
+__all__ = ["AuditLog", "Base", "Job", "Project", "Tenant", "User", "utcnow"]
