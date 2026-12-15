@@ -219,6 +219,26 @@ class MemoryGraphStore:
             for lbl, key, props in items[:limit]
         ]
 
+    def delete_node(self, *, tenant_id: str, label: str, key: str) -> bool:
+        """删除单个节点及其相连关系（快照恢复前先清空旧属性）。"""
+        safe_label = validate_label(label)
+        with self._lock:
+            existed = self._nodes.pop((tenant_id, safe_label, key), None) is not None
+            stale_edges = [
+                edge_key
+                for edge_key in self._edges
+                if edge_key[0] == tenant_id
+                and (
+                    (edge_key[2] == safe_label and edge_key[3] == key)
+                    or (edge_key[4] == safe_label and edge_key[5] == key)
+                )
+            ]
+            for edge_key in stale_edges:
+                self._edges.pop(edge_key, None)
+            if existed or stale_edges:
+                self._persist()
+        return existed
+
     def delete_version_projection(
         self, *, tenant_id: str, document_id: str, version_no: int
     ) -> int:

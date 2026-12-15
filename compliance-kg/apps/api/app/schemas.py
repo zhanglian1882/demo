@@ -422,3 +422,139 @@ class FindingTraceOut(CamelModel):
     traces: list[InferenceTraceOut] = Field(default_factory=list)
 
 
+# ---- 条款比对 / 影响分析 / 变更集 --------------------------------
+class ClauseDiffOut(CamelModel):
+    id: str
+    project_id: str
+    document_id: str
+    from_version_id: str
+    to_version_id: str
+    clause_no: str
+    change_type: str
+    from_clause_ids: list[str] = Field(default_factory=list)
+    to_clause_ids: list[str] = Field(default_factory=list)
+    similarity: float
+    needs_review: bool
+    review_status: str
+    review_note: str | None = None
+    reviewed_by: str | None = None
+    reviewed_at: datetime | None = None
+    detail: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    from_title: list[str] = Field(default_factory=list)
+    to_title: list[str] = Field(default_factory=list)
+    from_content: list[str] = Field(default_factory=list)
+    to_content: list[str] = Field(default_factory=list)
+
+
+class VersionCompareOut(CamelModel):
+    document_id: str
+    from_version: DocumentVersionOut
+    to_version: DocumentVersionOut
+    summary: dict[str, int] = Field(default_factory=dict)
+    diffs: list[dict[str, Any]] = Field(default_factory=list)
+    needs_review: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ImpactItemOut(CamelModel):
+    item_type: str
+    object_type: str
+    object_id: str | None = None
+    label: str
+    count: int = 1
+    protected: bool = False
+    action: str | None = None
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class ImpactPreviewOut(CamelModel):
+    document_id: str
+    from_version_id: str
+    to_version_id: str
+    summary: dict[str, Any] = Field(default_factory=dict)
+    items: list[ImpactItemOut] = Field(default_factory=list)
+
+
+class ChangeSetCreate(CamelModel):
+    from_version_id: str
+    to_version_id: str
+    title: str | None = Field(default=None, max_length=300)
+
+
+class ChangeSetOut(CamelModel):
+    id: str
+    project_id: str
+    document_id: str
+    from_version_id: str
+    to_version_id: str
+    title: str | None
+    status: str
+    summary: dict[str, Any] = Field(default_factory=dict)
+    created_by: str | None = None
+    applied_by: str | None = None
+    applied_at: datetime | None = None
+    rolled_back_by: str | None = None
+    rolled_back_at: datetime | None = None
+    error_message: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class GraphSnapshotOut(CamelModel):
+    id: str
+    change_set_id: str
+    status: str
+    digest: str
+    node_count: int
+    edge_count: int
+    clause_count: int
+    restored_at: datetime | None = None
+    created_at: datetime
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChangeSetDetailOut(ChangeSetOut):
+    diffs: list[ClauseDiffOut] = Field(default_factory=list)
+    items: list[ImpactItemOut] = Field(default_factory=list)
+    snapshots: list[GraphSnapshotOut] = Field(default_factory=list)
+    index_outbox: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ChangeSetApplyRequest(CamelModel):
+    force: bool = Field(
+        default=False, description="存在待人工确认差异时是否强制应用（默认 false）"
+    )
+
+
+class ChangeSetApplyOut(CamelModel):
+    already_applied: bool = False
+    change_set_id: str
+    status: str
+    snapshot_id: str | None = None
+    stats: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChangeSetRollbackOut(CamelModel):
+    already_rolled_back: bool = False
+    change_set_id: str
+    status: str
+    snapshot_id: str | None = None
+    restored: dict[str, Any] = Field(default_factory=dict)
+    validity_rows_removed: int = 0
+    validity_states_restored: int = 0
+    indexes_reverted: int = 0
+    findings_changed: int = 0
+
+
+class ClauseDiffReviewRequest(CamelModel):
+    decision: str = Field(pattern="^(CONFIRMED|REJECTED)$")
+    note: str | None = Field(default=None, max_length=1000)
+    target_clause_ids: list[str] = Field(
+        default_factory=list, description="人工确认后的锚定条款（可选，仅记录）"
+    )
+
+
+class ClauseDiffReviewOut(ClauseDiffOut):
+    pass
+
+

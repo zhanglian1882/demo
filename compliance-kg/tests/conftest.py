@@ -93,6 +93,11 @@ def sample_docx() -> Path:
 
 
 @pytest.fixture()
+def sample_v2_pdf() -> Path:
+    return SAMPLES_DIR / "工程采购管理办法-样例-v2.pdf"
+
+
+@pytest.fixture()
 def app_graph(client):
     """复用 API 进程内的图存储，保证 Worker 写入与接口读取落在同一个后端。"""
     return client.app.state.graph

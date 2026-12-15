@@ -1,13 +1,15 @@
-# compliance-kg · 通用合规知识图谱与审计筛查平台（第一至第三阶段）
+# compliance-kg · 通用合规知识图谱与审计筛查平台（第一至第四阶段）
 
 第一阶段（Task 1「项目骨架与领域包契约」）+ 第二阶段（Task 2「文档接入到图谱投影的最小闭环」）+
-第三阶段（Task 4 前 4 步「规则 DSL 与规则引擎」）的可运行实现：模块化单体 API + 异步 Worker +
-Vue3 控制台，落地多租户正本模型、统一任务状态机、领域包契约与版本锁定、
-文档上传 → 解析 → 条款树 → 规则抽取 → 图谱投影 → 页面查看，以及
-规则 DSL → 校验/冲突预检 → 规则版本 → 规则筛查 → Finding + 推理链 → 页面查看。
+第三阶段（Task 4 前 4 步「规则 DSL 与规则引擎」）+
+第四阶段（Task 4 Step 5 / 动态更新流程「条款比对、影响分析、变更集、快照与回退」）的可运行实现：
+模块化单体 API + 异步 Worker + Vue3 控制台，落地多租户正本模型、统一任务状态机、领域包契约与版本锁定、
+文档上传 → 解析 → 条款树 → 规则抽取 → 图谱投影 → 页面查看、
+规则 DSL → 校验/冲突预检 → 规则版本 → 规则筛查 → Finding + 推理链 → 页面查看，
+以及版本比对 → 影响分析 → 变更集 → 图谱快照 → 应用/整体回退 → 页面查看。
 
 > 本目录是新增内容，不与仓库根目录其他目录（`miniapp/`、`web/`、`backend/`、`docs/`）产生任何耦合。
-> 本阶段**不接入模型服务、不调用任何公网大模型**；条款比对、影响分析、快照回退留到下一阶段。
+> 本阶段**不接入模型服务、不调用任何公网大模型**；所有结论以本地实际运行的 SQLite + memory 图桩为准。
 
 ## 1. 目录结构
 
@@ -32,13 +34,14 @@ compliance-kg/
 ├── packages/ingestion/      # compliance_ingestion：对象存储、PDF/DOCX 解析、条款切分、流水线
 ├── packages/knowledge/      # compliance_knowledge：规则抽取、融合、图谱投影与子图
 ├── packages/rules/          # compliance_rules：规则 DSL、五算子、校验/冲突预检、规则引擎
-├── samples/                 # 自拟样例（PDF/DOCX + 项目事实 project-facts.sample.json）
+├── packages/changes/        # compliance_changes：条款比对、影响分析、变更集、快照与回退
+├── samples/                 # 自拟样例（v1/v2 PDF/DOCX + 项目事实 project-facts.sample.json）
 ├── domain-packs/audit/      # 首个领域包（审计）
 │   ├── manifest.yaml + manifest.lock.json
 │   ├── ontology/ rule-templates/ prompts/ screening-flow/ report-templates/
 ├── infra/
 │   ├── compose/             # PostgreSQL16 / Neo4j5 / Redis / MinIO / OpenSearch
-│   └── migrations/          # Alembic 迁移（0001_initial、0002_documents_clauses）
+│   └── migrations/          # Alembic 迁移（0001_initial ~ 0004_changes_snapshots）
 ├── tests/{unit,integration}/ # 单元 + 集成测试
 └── docs/{architecture,api,operations,acceptance}/
 ```
@@ -387,7 +390,7 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 
 1. **规则编辑页只解析 JSON**：后端同时支持 YAML/JSON，但前端未引入 YAML 解析库，
    YAML 需通过 API/CLI 提交；页面提供「填充示例」。
-2. **未实现条款比对、影响分析、变更集、快照与整体回退**（Task 4 Step 5 留给下一阶段）。
+2. **条款比对、影响分析、变更集、快照与整体回退已在第四阶段实现**，见第 8 节。
 3. **规则执行是单进程 Worker**：无 `FOR UPDATE SKIP LOCKED`、无重试退避与分布式锁；
    重复发起筛查会产生新的 Finding（历史记录保留，不做覆盖）。
 4. **路径算子未接入样例规则**：实现与测试已覆盖（含租户隔离），但 6 条领域包规则只用到前四个算子。
@@ -395,7 +398,91 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
    外部法规未入库时如实标记“未定位”，不会伪造坐标。
 6. **未实现复核、报告、模型筛查**（Task 5/6）；`Finding.status` 目前固定 `OPEN`。
 
-## 8. 相关文档
+## 8. 第四阶段：条款比对、影响分析、变更集、快照与回退
+
+对应设计文档 Task 4 Step 5 与「动态更新流程」第 2–9 步。新增包 `packages/changes/compliance_changes/`，
+新增表（迁移 `0004_changes_snapshots`）：`clause_diffs`、`change_sets`、`change_set_items`、
+`graph_snapshots`、`clause_validities`、`index_outbox`。
+
+### 8.1 版本比对（五类差异）
+
+`GET /v1/documents/{id}/versions/compare?fromVersionId=&toVersionId=`
+
+1. 同 `clause_no` 先配对，正文相似度 ≥ 0.985 视为未变化（不输出）；
+2. 剩余旧条款被某个已配对的新条款正文覆盖 → `MERGED`（如 v2 第十一条合并原第十一条+第十二条）；
+3. 剩余新条款被某个已配对的旧条款正文覆盖 → `SPLIT`（如 v2 第七条拆出第七条之一）；
+4. 剩余新旧条款按正文相似度 ≥ 0.70 跨编号锚定 → `MODIFIED`（编号变化，标记需人工确认）；
+5. 仍未锚定 → 旧条款 `REPEALED`、新条款 `ADDED`。
+
+拆分/合并与跨编号锚定一律 `needsReview=true`，进入人工确认队列。
+比对基于 `difflib.SequenceMatcher`，完全确定性、可复现，不调用任何模型。
+样例 v1/v2 实测输出：新增 1、修改 1、废止 1、拆分 1、合并 1，待确认 2。
+
+### 8.2 影响分析
+
+`GET /v1/documents/{id}/impact-preview?fromVersionId=&toVersionId=`
+
+沿「变更条款 → Entity/ExtractedTriple → RuleVersion.legalBasis.clauseRefs（标题#条款号）→
+历史 Finding（规则版本或证据条款命中）→ 索引占位」遍历，输出影响清单：
+对象、类型、数量、是否受保护。历史 Finding 标记 `protected=true`、`referencesOldVersion=true`、只读，
+应用/回退都不会修改 Finding 或 InferenceTrace。
+
+### 8.3 变更集、应用与回退
+
+| 接口 | 说明 |
+|---|---|
+| `POST /v1/documents/{id}/change-sets` | 创建 draft：差异 + 影响清单 + 图谱快照一次落库 |
+| `GET /v1/change-sets` | 按文档/项目/状态查询 |
+| `GET /v1/change-sets/{id}` | 详情（差异、影响项、快照、索引占位） |
+| `POST /v1/change-sets/{id}/apply` | 应用：条款效力 + 图谱投影属性 + 索引占位；失败整体回滚；幂等 |
+| `POST /v1/change-sets/{id}/rollback` | 按快照恢复图谱与条款效力，索引置 REVERTED，写审计；幂等 |
+| `GET /v1/change-sets/{id}/snapshots` | 快照列表（digest、节点/关系/条款状态数） |
+| `GET /v1/clause-diffs?changeSetId=&needsReview=&reviewStatus=` | 差异 / 人工确认队列 |
+| `POST /v1/clause-diffs/{id}/review` | 人工锚定确认或驳回（CONFIRMED / REJECTED） |
+
+- 快照内容：受影响子图（两个版本的 Document/Clause/Entity 节点与关系）+ 条款效力状态（含默认 ACTIVE）；
+  记录 SHA-256 digest。
+- 应用：为差异涉及的旧条款写 `REPEALED`、新条款写 `ACTIVE`；同步更新图节点 `validity_status`、
+  `change_set_id`；按条款写 `index_outbox`（UPSERT/DELETE，OPEN 状态 PENDING）。
+- 整体回滚：保存点内完成数据库写入；任一步异常会先按快照恢复图库（删除并重建快照内节点），
+  再回滚保存点，变更集保持 draft。
+- 回退：删除本变更集写入的效力行，按快照恢复显式状态，索引占位标记 REVERTED，快照标记 restored。
+- 存在待确认差异时应用返回 `409 NEEDS_REVIEW`；可确认后应用，或显式 `force=true`；人工驳回的差异不参与应用。
+
+### 8.4 前端
+
+新增 `/changes`「版本变更」页：文档/版本选择、差异高亮（旧版本红色删除线、新版本绿色下划线）、
+影响清单、变更集创建、人工确认队列、应用/回退、快照与索引占位记录。
+
+### 8.5 本阶段实测结果（2026-12-15，本次执行环境）
+
+| 项 | 命令/方式 | 结果 |
+|---|---|---|
+| 全量测试 | `.venv/bin/python -m pytest -q` | **123 passed, 6 skipped**（6 个跳过仍为 Neo4j 集成用例，无 Docker/Java） |
+| 迁移 0004 | SQLite `alembic upgrade head` + PG 离线 DDL | 通过，新增 6 张表；离线 DDL 可生成 |
+| 样例 v2 | `python samples/build_samples.py` | 生成 PDF/DOCX v2；解析出 13 条条款 |
+| 版本比对 | `GET /v1/documents/{id}/versions/compare` | 新增/修改/废止/拆分/合并各 1 条，待确认 2 条 |
+| 影响分析 | `GET .../impact-preview` | 条款 10、实体 32、三元组 64、规则 2、历史 Finding 2（均受保护）、索引重建 5/删除 5 |
+| 变更集 | `POST .../change-sets` | draft，快照 119 节点 / 119 关系，digest 64 位 |
+| 待确认拦截 | 未确认直接 apply | `409 NEEDS_REVIEW`，返回 2 条待确认差异 |
+| 人工确认 | `POST /v1/clause-diffs/{id}/review` | 拆分/合并两条 confirmed；重复确认 409 |
+| 应用 | `POST .../apply` | `clausesActivated=5`、`clausesRepealed=5`、索引占位 10；二次调用返回 `alreadyApplied=true` |
+| 回退 | `POST .../rollback` | `indexesReverted=10`、`findingsChanged=0`；二次调用返回 `alreadyRolledBack=true` |
+| 失败整体回滚 | 测试中注入索引写入异常 | 返回 500 `CHANGE_SET_APPLY_FAILED`；变更集仍 draft、效力/索引为空、图节点属性已恢复 |
+| 历史结论冻结 | 应用/回退前后查 Finding | 规则版本与 checksum 不变，状态仍 OPEN |
+| 跨租户 | 乙租户查甲的比对/变更集/差异 | 比对 404、列表 `[]`、详情/应用 404 |
+| 前端 | 浏览器 `/changes` | 通过：五类差异标签与对比高亮、影响清单、变更集应用/回退、快照表均可见 |
+
+### 8.6 已知限制（第四阶段）
+
+1. **PostgreSQL / Neo4j 仍未在真实实例上运行**：结论来自 SQLite + memory 图桩；Neo4j 用例跳过。
+2. **拆分层级只做条款级（ARTICLE）**：章/节差异不输出；跨章移动会表现为废止+新增。
+3. **相似度阈值是启发式**：拆分/合并依赖正文覆盖率，复杂改写仍需人工确认。
+4. **索引为占位**：`index_outbox` 只登记 PENDING，未接入 OpenSearch 消费者。
+5. **变更集应用同步执行**：未走 202 任务队列；应用范围小、事务与快照回滚更直接。
+6. **未实现报告、复核、模型筛查**（Task 5/6）。
+
+## 9. 相关文档
 
 - [架构说明](docs/architecture/overview.md)
 - [接口清单](docs/api/rest.md)
@@ -404,3 +491,4 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 - [第一阶段验收记录](docs/acceptance/stage1.md)
 - [第二阶段验收记录](docs/acceptance/stage2.md)
 - [第三阶段验收记录](docs/acceptance/stage3.md)
+- [第四阶段验收记录](docs/acceptance/stage4.md)

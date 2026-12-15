@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api import (
+    changes,
     documents,
     domain_packs,
     facts,
@@ -25,5 +26,6 @@ api_router.include_router(domain_packs.router)
 api_router.include_router(rules.router)
 api_router.include_router(facts.router)
 api_router.include_router(findings.router)
+api_router.include_router(changes.router)
 
 __all__ = ["api_router", "health"]

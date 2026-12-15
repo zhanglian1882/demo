@@ -229,6 +229,17 @@ class Neo4jGraphStore:
             )
         return edges
 
+    def delete_node(self, *, tenant_id: str, label: str, key: str) -> bool:
+        """删除单个节点及其相连关系（快照恢复前先清空旧属性）。"""
+        safe_label = validate_label(label)
+        rows = self._run(
+            f"MATCH (n:`{safe_label}` {{tenant_id: $tenant_id, node_key: $key}}) "
+            "DETACH DELETE n RETURN count(n) AS deleted",
+            tenant_id=tenant_id,
+            key=key,
+        )
+        return bool(rows and rows[0]["deleted"] > 0)
+
     # ---- 清理 -----------------------------------------------------
     def delete_tenant_nodes(self, *, tenant_id: str) -> int:
         """测试与运维辅助：按租户清理图数据。"""

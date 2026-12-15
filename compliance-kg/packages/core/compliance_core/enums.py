@@ -51,3 +51,44 @@ class TraceDecision(str, Enum):
 
     SELECTED = "SELECTED"
     SUPPRESSED = "SUPPRESSED"
+
+
+class DiffChangeType(str, Enum):
+    """条款比对差异类型（设计文档动态更新流程第 2 步）。"""
+
+    ADDED = "ADDED"
+    MODIFIED = "MODIFIED"
+    REPEALED = "REPEALED"
+    SPLIT = "SPLIT"
+    MERGED = "MERGED"
+
+
+class ReviewStatus(str, Enum):
+    """无法自动锚定条款的人工确认状态。"""
+
+    PENDING = "pending"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+
+
+class ChangeSetStatus(str, Enum):
+    """变更集状态机：draft → applied → rolled_back。"""
+
+    DRAFT = "draft"
+    APPLIED = "applied"
+    ROLLED_BACK = "rolled_back"
+
+
+class ClauseValidityStatus(str, Enum):
+    """条款效力状态：变更集应用后写入，回退时按快照恢复。"""
+
+    ACTIVE = "ACTIVE"
+    REPEALED = "REPEALED"
+
+
+class IndexStatus(str, Enum):
+    """索引占位状态：应用时写 PENDING，回退时置 REVERTED。"""
+
+    PENDING = "PENDING"
+    APPLIED = "APPLIED"
+    REVERTED = "REVERTED"

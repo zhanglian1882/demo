@@ -319,6 +319,120 @@ export interface FindingTrace {
   traces: InferenceTrace[]
 }
 
+// ---- 条款比对 / 影响 / 变更集 ----
+export type ChangeType = 'ADDED' | 'MODIFIED' | 'REPEALED' | 'SPLIT' | 'MERGED'
+
+export interface ClauseDiff {
+  id: string
+  projectId: string
+  documentId: string
+  fromVersionId: string
+  toVersionId: string
+  clauseNo: string
+  changeType: ChangeType | string
+  fromClauseIds: string[]
+  toClauseIds: string[]
+  similarity: number
+  needsReview: boolean
+  reviewStatus: string
+  reviewNote: string | null
+  reviewedBy: string | null
+  reviewedAt: string | null
+  detail: Record<string, unknown>
+  createdAt: string
+  fromTitle: string[]
+  toTitle: string[]
+  fromContent: string[]
+  toContent: string[]
+}
+
+export interface VersionCompare {
+  documentId: string
+  fromVersion: DocumentVersion
+  toVersion: DocumentVersion
+  summary: Record<string, number>
+  diffs: ClauseDiff[]
+  needsReview: ClauseDiff[]
+}
+
+export interface ImpactItem {
+  itemType: string
+  objectType: string
+  objectId: string | null
+  label: string
+  count: number
+  protected: boolean
+  action: string | null
+  detail: Record<string, unknown>
+}
+
+export interface ImpactPreview {
+  documentId: string
+  fromVersionId: string
+  toVersionId: string
+  summary: Record<string, number>
+  items: ImpactItem[]
+}
+
+export interface ChangeSet {
+  id: string
+  projectId: string
+  documentId: string
+  fromVersionId: string
+  toVersionId: string
+  title: string | null
+  status: 'draft' | 'applied' | 'rolled_back' | string
+  summary: Record<string, unknown>
+  createdBy: string | null
+  appliedBy: string | null
+  appliedAt: string | null
+  rolledBackBy: string | null
+  rolledBackAt: string | null
+  errorMessage: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GraphSnapshot {
+  id: string
+  changeSetId: string
+  status: string
+  digest: string
+  nodeCount: number
+  edgeCount: number
+  clauseCount: number
+  restoredAt: string | null
+  createdAt: string
+  payload: Record<string, unknown>
+}
+
+export interface ChangeSetDetail extends ChangeSet {
+  diffs: ClauseDiff[]
+  items: ImpactItem[]
+  snapshots: GraphSnapshot[]
+  indexOutbox: Array<Record<string, unknown>>
+}
+
+export interface ChangeSetApplyResult {
+  alreadyApplied: boolean
+  changeSetId: string
+  status: string
+  snapshotId: string | null
+  stats: Record<string, number>
+}
+
+export interface ChangeSetRollbackResult {
+  alreadyRolledBack: boolean
+  changeSetId: string
+  status: string
+  snapshotId: string | null
+  restored: Record<string, number>
+  validityRowsRemoved: number
+  validityStatesRestored: number
+  indexesReverted: number
+  findingsChanged: number
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -509,4 +623,97 @@ export const api = {
     request<FindingDetail>(`/v1/findings/${findingId}`, { tenantId }),
   getFindingTrace: (tenantId: string, findingId: string) =>
     request<FindingTrace>(`/v1/findings/${findingId}/trace`, { tenantId }),
+
+  // ---- 条款比对 / 影响 / 变更集 ----
+  compareVersions: (
+    tenantId: string,
+    documentId: string,
+    params: { fromVersionId?: string; toVersionId?: string } = {},
+  ) => {
+    const query = new URLSearchParams()
+    if (params.fromVersionId) query.set('fromVersionId', params.fromVersionId)
+    if (params.toVersionId) query.set('toVersionId', params.toVersionId)
+    return request<VersionCompare>(
+      `/v1/documents/${documentId}/versions/compare${query.toString() ? `?${query}` : ''}`,
+      { tenantId },
+    )
+  },
+  previewImpact: (
+    tenantId: string,
+    documentId: string,
+    params: { fromVersionId?: string; toVersionId?: string } = {},
+  ) => {
+    const query = new URLSearchParams()
+    if (params.fromVersionId) query.set('fromVersionId', params.fromVersionId)
+    if (params.toVersionId) query.set('toVersionId', params.toVersionId)
+    return request<ImpactPreview>(
+      `/v1/documents/${documentId}/impact-preview${query.toString() ? `?${query}` : ''}`,
+      { tenantId },
+    )
+  },
+  createChangeSet: (
+    tenantId: string,
+    documentId: string,
+    payload: { fromVersionId: string; toVersionId: string; title?: string },
+  ) =>
+    request<ChangeSetDetail>(`/v1/documents/${documentId}/change-sets`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
+  listChangeSets: (
+    tenantId: string,
+    params: { documentId?: string; projectId?: string; status?: string } = {},
+  ) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value) query.set(key, value)
+    })
+    return request<ChangeSet[]>(`/v1/change-sets${query.toString() ? `?${query}` : ''}`, {
+      tenantId,
+    })
+  },
+  getChangeSet: (tenantId: string, changeSetId: string) =>
+    request<ChangeSetDetail>(`/v1/change-sets/${changeSetId}`, { tenantId }),
+  applyChangeSet: (tenantId: string, changeSetId: string, force = false) =>
+    request<ChangeSetApplyResult>(`/v1/change-sets/${changeSetId}/apply`, {
+      method: 'POST',
+      body: { force },
+      tenantId,
+    }),
+  rollbackChangeSet: (tenantId: string, changeSetId: string) =>
+    request<ChangeSetRollbackResult>(`/v1/change-sets/${changeSetId}/rollback`, {
+      method: 'POST',
+      tenantId,
+    }),
+  listSnapshots: (tenantId: string, changeSetId: string) =>
+    request<GraphSnapshot[]>(`/v1/change-sets/${changeSetId}/snapshots`, { tenantId }),
+  listClauseDiffs: (
+    tenantId: string,
+    params: {
+      documentId?: string
+      changeSetId?: string
+      needsReview?: boolean
+      reviewStatus?: string
+      changeType?: string
+    } = {},
+  ) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') query.set(key, String(value))
+    })
+    return request<ClauseDiff[]>(`/v1/clause-diffs${query.toString() ? `?${query}` : ''}`, {
+      tenantId,
+    })
+  },
+  reviewClauseDiff: (
+    tenantId: string,
+    diffId: string,
+    payload: { decision: 'CONFIRMED' | 'REJECTED'; note?: string; targetClauseIds?: string[] },
+  ) =>
+    request<ClauseDiff>(`/v1/clause-diffs/${diffId}/review`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
 }

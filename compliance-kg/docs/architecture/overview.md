@@ -182,13 +182,42 @@ project_facts（PostgreSQL 正本）──────────────�
 - 法律依据坐标只从本租户条款库反查；查不到时明确标记 `resolved=false`，不编造页码或 bbox。
 - 规则字段白名单放在领域包本体（`ontology.yaml#ruleFields`），核心代码不写死审计字段。
 
-## 9. 与后续任务的衔接点
+## 9. 第四阶段新增组件：动态更新
+
+第四阶段增加“动态更新域”，核心是“差异是派生、变更集是事务边界、Finding 是只读正本”：
+
+```text
+DocumentVersion v1 / v2 ──▶ clause_diffs（五类差异，拆分/合并 needs_review）
+                                   │
+                                   ▼
+                        impact：Clause → Entity/Triple → RuleVersion.legalBasis
+                                   → Finding（protected）→ index_outbox
+                                   │
+                                   ▼
+                 change_sets(draft) ──▶ graph_snapshots（受影响子图 + 条款效力状态）
+                                   │
+                         apply ────┼───▶ clause_validities（ACTIVE/REPEALED）
+                                   │     GraphStore 节点属性（validity_status/change_set_id）
+                                   │     index_outbox（PENDING）
+                                   │
+                         rollback ─┘───▶ 按快照恢复图与效力，索引 REVERTED，Finding 不变
+```
+
+关键取舍：
+
+- **比对确定性与可解释**：`clause_no` 精确对齐 + `difflib` 正文相似度；拆分/合并/跨编号锚定必须人工确认。
+- **快照是回退依据**：保存两个版本的 Document/Clause/Entity 子图、边和条款效力状态，带 SHA-256 digest。
+- **图库非事务**：应用在数据库保存点内执行；任一步失败先按快照“删除并重建”图节点，再回滚保存点。
+- **历史结论只读**：`Finding`/`InferenceTrace` 不参与变更集写入，影响清单只标记“引用旧版本”。
+- **索引占位而非假成功**：OpenSearch 未接入时写 `index_outbox`，回退标记 REVERTED，不声称索引已更新。
+
+## 10. 与后续任务的衔接点
 
 | 后续任务 | 本阶段已预留的接口 |
 |---|---|
 | Task 2 文档接入与条款库 | `jobs` 的 `job_type` 约定 `<domain>.<action>`；`Project` 已绑定 `domain_pack_id` |
 | Task 3 本体与抽取 | `DomainPack.ontologyRef` 与文件摘要；`knowledge.extraction.Extractor` 协议（模型抽取可插拔） |
-| Task 4 规则引擎 | 已完成 Step 1–4：DSL、五算子、版本/窗口/优先级/冲突、推理链；Step 5（条款比对/影响分析/快照回退）待做 |
+| Task 4 规则引擎与动态更新 | Step 1–5 全部完成：DSL、五算子、版本/窗口/优先级/冲突、推理链、条款比对/影响/变更集/快照回退 |
 | Task 5 筛查融合 | `rule.screening` 任务与统一 Finding 结构；模型筛查可复用同一 Finding/Trace 表 |
 | Task 6 报告 | `reportTemplateRefs` 模板与变量声明；Finding/Trace 可直接作为底稿数据源 |
 | Task 7 安全运维 | 租户隔离测试基线；需补 RLS、密钥、备份、监控 |

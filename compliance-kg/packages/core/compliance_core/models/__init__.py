@@ -5,6 +5,14 @@
 
 from compliance_core.models.audit import AuditLog
 from compliance_core.models.base import Base, utcnow
+from compliance_core.models.change import (
+    ChangeSet,
+    ChangeSetItem,
+    ClauseDiff,
+    ClauseValidity,
+    GraphSnapshot,
+    IndexOutbox,
+)
 from compliance_core.models.clause import Clause, Entity, ExtractedTriple
 from compliance_core.models.document import Document, DocumentVersion
 from compliance_core.models.job import Job
@@ -22,12 +30,18 @@ from compliance_core.models.user import User
 __all__ = [
     "AuditLog",
     "Base",
+    "ChangeSet",
+    "ChangeSetItem",
     "Clause",
+    "ClauseDiff",
+    "ClauseValidity",
     "Document",
     "DocumentVersion",
     "Entity",
     "ExtractedTriple",
     "Finding",
+    "GraphSnapshot",
+    "IndexOutbox",
     "InferenceTrace",
     "Job",
     "Project",

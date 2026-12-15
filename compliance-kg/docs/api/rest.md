@@ -283,7 +283,57 @@ documentId=<已有文档 ID>   # 可选：作为新版本追加
 推理链关键字段：`decision`（SELECTED/SUPPRESSED）、`suppressedByTraceId`、`steps[]`
 （`index/action/detail/result`）、`factSnapshot`、`legalBasis[]`（`ref/resolved/page/bbox/clauseId`）。
 
-## 12. 尚未提供的接口
+## 12. 条款比对、影响分析、变更集与回退（第四阶段）
 
-条款比对、影响分析、变更集、快照与整体回退（Task 4 Step 5）、复核、报告与导出、
-模型筛查与融合、受控图查询模板仍未实现，本阶段不提供占位实现。
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/v1/documents/{documentId}/versions/compare?fromVersionId&toVersionId` | 版本比对：新增/修改/废止/拆分/合并 + 待人工确认队列 |
+| GET | `/v1/documents/{documentId}/impact-preview?fromVersionId&toVersionId` | 影响预览：条款/实体/三元组/规则/历史 Finding/索引 |
+| POST | `/v1/documents/{documentId}/change-sets` | 创建 draft 变更集：`{"fromVersionId","toVersionId","title"}`，同时生成图谱快照 |
+| GET | `/v1/change-sets?documentId&projectId&status` | 变更集列表 |
+| GET | `/v1/change-sets/{changeSetId}` | 详情：差异、影响项、快照、索引占位 |
+| POST | `/v1/change-sets/{changeSetId}/apply` | 应用：`{"force": false}`；存在待确认差异返回 409 `NEEDS_REVIEW`；已应用幂等返回 |
+| POST | `/v1/change-sets/{changeSetId}/rollback` | 按快照回退；已回退幂等返回 |
+| GET | `/v1/change-sets/{changeSetId}/snapshots` | 快照列表（digest、节点/关系/条款状态数） |
+| GET | `/v1/clause-diffs?documentId&changeSetId&needsReview&reviewStatus&changeType` | 差异 / 人工确认队列 |
+| POST | `/v1/clause-diffs/{diffId}/review` | 人工锚定：`{"decision":"CONFIRMED"|"REJECTED","note":"..."}` |
+
+比对预览响应示例：
+
+```json
+{
+  "documentId": "...",
+  "fromVersion": {"id": "...", "versionNo": 1, "parseStatus": "SUCCEEDED"},
+  "toVersion": {"id": "...", "versionNo": 2, "parseStatus": "SUCCEEDED"},
+  "summary": {"added": 1, "modified": 1, "repealed": 1, "split": 1, "merged": 1, "total": 5, "needsReview": 2},
+  "diffs": [{
+    "id": "...", "clauseNo": "第十一条", "changeType": "MERGED", "similarity": 0.6364,
+    "needsReview": true, "reviewStatus": "pending",
+    "fromClauseIds": ["..."], "toClauseIds": ["..."],
+    "fromTitle": ["第十一条", "第十二条"], "toTitle": ["第十一条"],
+    "detail": {"method": "content_cover"}
+  }],
+  "needsReview": [{"clauseNo": "第七条", "changeType": "SPLIT"}]
+}
+```
+
+应用响应示例：
+
+```json
+{
+  "alreadyApplied": false,
+  "changeSetId": "...",
+  "status": "applied",
+  "snapshotId": "...",
+  "stats": {"clausesActivated": 5, "clausesRepealed": 5, "graphNodesUpdated": 10, "indexPlaceholders": 10}
+}
+```
+
+错误码：`NEEDS_REVIEW`（409，附待确认差异）、`CHANGE_SET_ROLLED_BACK`（409，已回退不能再应用）、
+`CHANGE_SET_APPLY_FAILED`（500，整体回滚）、`CHANGE_SET_NOT_APPLIED`（409）、
+`SNAPSHOT_MISSING`（409）、`DIFF_ALREADY_REVIEWED`（409）。
+
+## 13. 尚未提供的接口
+
+复核、报告与导出、模型筛查与融合、受控图查询模板仍未实现，本阶段不提供占位实现。
+OpenSearch 只写 `index_outbox` 占位，未接入真实索引服务。

@@ -12,6 +12,14 @@ PostgreSQL 行级安全（RLS）作为 Task 7 的加固项，本阶段不启用�
 
 from compliance_core.repositories.audit import AuditLogRepository
 from compliance_core.repositories.base import TenantScopedRepository
+from compliance_core.repositories.changes import (
+    ChangeSetItemRepository,
+    ChangeSetRepository,
+    ClauseDiffRepository,
+    ClauseValidityRepository,
+    GraphSnapshotRepository,
+    IndexOutboxRepository,
+)
 from compliance_core.repositories.documents import (
     ClauseRepository,
     DocumentRepository,
@@ -32,11 +40,17 @@ from compliance_core.repositories.tenants import TenantRepository
 
 __all__ = [
     "AuditLogRepository",
+    "ChangeSetItemRepository",
+    "ChangeSetRepository",
+    "ClauseDiffRepository",
     "ClauseRepository",
+    "ClauseValidityRepository",
     "DocumentRepository",
     "DocumentVersionRepository",
     "EntityRepository",
     "FindingRepository",
+    "GraphSnapshotRepository",
+    "IndexOutboxRepository",
     "InferenceTraceRepository",
     "JobQueue",
     "JobRepository",
