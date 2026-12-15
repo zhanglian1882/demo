@@ -16,7 +16,7 @@
 | 影响分析 | `packages/changes/compliance_changes/impact.py` | 已实现；历史 Finding 标记受保护 |
 | 快照 / 应用 / 失败回滚 / 回退 | `packages/changes/compliance_changes/changeset.py` | 已实现 |
 | 编排（比对预览、变更集创建） | `packages/changes/compliance_changes/service.py` | 已实现 |
-| 动态更新 API | `apps/api/app/api/changes.py` | 11 个接口，见下 |
+| 动态更新 API | `apps/api/app/api/changes.py` | 10 个接口，见下 |
 | 图存储单节点删除 | `packages/core/compliance_core/graph/{base,memory,neo4j_store}.py` | 新增 `delete_node`，用于快照恢复 |
 | 样例 v2 文档 | `samples/工程采购管理办法-样例-v2.{pdf,docx}`、`samples/build_samples.py` | 已生成并解析 |
 | 前端版本变更页 | `apps/web/src/views/ChangesView.vue`、`src/api.ts`、`src/router.ts` | 构建通过；浏览器实测通过 |
