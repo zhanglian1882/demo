@@ -139,7 +139,69 @@ Content-Type: application/json
 | 422 | `VALIDATION_ERROR` | 请求体校验失败 |
 | 503 | `GRAPH_UNAVAILABLE` | 图库不可用 |
 
-## 8. 本阶段未提供的接口
+## 8. 文档与条款（第二阶段）
+
+### 8.1 上传文档
+
+```http
+POST /v1/projects/{projectId}/documents
+X-Tenant-Id: <tenantId>
+Content-Type: multipart/form-data
+
+file=@sample.pdf
+docType=REGULATION        # LAW/REGULATION/POLICY/CONTRACT/SPEC/OTHER
+title=可选标题
+documentId=<已有文档 ID>   # 可选：作为新版本追加
+```
+
+- 新文件：`202`，返回 `documentId/versionId/versionNo/jobId/parseStatus=QUEUED`
+- 同租户内相同 SHA-256：`200`，`duplicate=true`、`jobId=null`，`links.note` 说明复用原因
+- 错误：`415 UNSUPPORTED_FILE_TYPE`、`413 FILE_TOO_LARGE`、`422 EMPTY_FILE`/`INVALID_DOC_TYPE`、
+  `404 PROJECT_NOT_FOUND`/`DOCUMENT_NOT_FOUND`、`409 DOCUMENT_PROJECT_MISMATCH`
+
+```json
+{"documentId":"0a43...","versionId":"581f...","versionNo":1,"jobId":"c1f0...",
+ "parseStatus":"QUEUED","duplicate":false,
+ "links":{"document":"/v1/documents/0a43...","clauses":"/v1/documents/0a43.../clauses?versionId=581f..."}}
+```
+
+### 8.2 文档查询
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/v1/documents?projectId=&limit=&offset=` | 文档列表，含 `currentVersion`（解析状态、页数、条款数） |
+| GET | `/v1/documents/{documentId}` | 文档详情 + 全部 `versions`（版本链） |
+| GET | `/v1/documents/{documentId}/clauses?versionId=` | 条款树（`children` 嵌套）；未解析成功返回 `409 DOCUMENT_NOT_PARSED` |
+| GET | `/v1/clauses/{clauseId}` | 条款详情：`content`、`page`、`bbox`、`entities`、`candidateTriples`、`fusedTriples` |
+| POST | `/v1/documents/{documentId}/versions/{versionId}/retry` | 重新入队解析（202）；解析中返回 `409 VERSION_BUSY` |
+
+条款树节点示例：
+
+```json
+{"id":"...","clauseNo":"第一条","clauseType":"ARTICLE","level":2,"path":"0/0",
+ "page":1,"bbox":[56.0,236.0,520.0,254.0],"content":"第一条 为规范……","children":[]}
+```
+
+### 8.3 子图
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/v1/graph/documents/{documentId}/subgraph?depth=4` | 按文档取子图（默认深度 4） |
+| GET | `/v1/graph/clauses/{clauseId}/subgraph?depth=2` | 按条款取子图 |
+
+```json
+{"nodes":[{"label":"Document","key":"0a43...:v2","properties":{"title":"...","version_no":2}},
+          {"label":"Clause","key":"...","properties":{"clause_no":"第一条"}}],
+ "edges":[{"type":"CONTAINS","sourceLabel":"Document","sourceKey":"0a43...:v2",
+           "targetLabel":"Clause","targetKey":"..."}],
+ "truncated":false,"backend":"memory","root":{"label":"Document","key":"0a43...:v2"}}
+```
+
+深度语义：`Document → 章 → 节 → 条 → 项 → 实体`；`SUPERSEDES` 只展示旧版本节点、不展开其条款。
+单次最多 300 节点，超出时 `truncated=true`。
+错误：`404 DOCUMENT_NOT_FOUND` / `409 DOCUMENT_NOT_PARSED` / `404 GRAPH_PROJECTION_MISSING` / `503 GRAPH_UNAVAILABLE`。
+
+## 9. 本阶段未提供的接口
 
 资料接入、条款查询、本体发布、图谱构建、规则校验与执行、筛查、疑点与推理链、复核、报告与导出、
 受控图查询模板（设计文档 §7.1 中的其余接口）均在 Task 2–6 实现，本阶段不提供占位实现。

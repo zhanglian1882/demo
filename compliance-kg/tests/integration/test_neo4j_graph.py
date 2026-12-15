@@ -98,3 +98,56 @@ def test_invalid_label_is_rejected(store: Neo4jGraphStore, tenant_ids: list[str]
         store.upsert_node(
             tenant_id=tenant_ids[0], label="Bad Label) DETACH DELETE n //", key="x"
         )
+
+
+@pytest.mark.skipif(NEO4J_TEST_URI is None, reason=SKIP_REASON)
+def test_edge_and_subgraph(store: Neo4jGraphStore, tenant_ids: list[str]):
+    tenant = tenant_ids[0]
+    store.upsert_node(tenant_id=tenant, label="Document", key="doc-1:v1", properties={"title": "样例"})
+    store.upsert_node(tenant_id=tenant, label="Clause", key="clause-1", properties={"clause_no": "第一条"})
+    store.upsert_node(tenant_id=tenant, label="Entity", key="doc-1:v1:SUBJECT:甲", properties={"value": "甲公司"})
+    assert store.upsert_edge(
+        tenant_id=tenant,
+        rel_type="CONTAINS",
+        src_label="Document",
+        src_key="doc-1:v1",
+        dst_label="Clause",
+        dst_key="clause-1",
+    ) is not None
+    assert store.upsert_edge(
+        tenant_id=tenant,
+        rel_type="MENTIONS",
+        src_label="Clause",
+        src_key="clause-1",
+        dst_label="Entity",
+        dst_key="doc-1:v1:SUBJECT:甲",
+    ) is not None
+
+    from compliance_knowledge.projection import subgraph
+
+    result = subgraph(store, tenant_id=tenant, root_label="Document", root_key="doc-1:v1", depth=3)
+    labels = {node["label"] for node in result["nodes"]}
+    assert {"Document", "Clause", "Entity"} <= labels
+    rels = {edge["type"] for edge in result["edges"]}
+    assert {"CONTAINS", "MENTIONS"} <= rels
+
+
+@pytest.mark.skipif(NEO4J_TEST_URI is None, reason=SKIP_REASON)
+def test_delete_version_projection(store: Neo4jGraphStore, tenant_ids: list[str]):
+    tenant = tenant_ids[0]
+    store.upsert_node(
+        tenant_id=tenant,
+        label="Clause",
+        key="c-v1",
+        properties={"document_id": "doc-2", "version_no": 1},
+    )
+    store.upsert_node(
+        tenant_id=tenant,
+        label="Clause",
+        key="c-v2",
+        properties={"document_id": "doc-2", "version_no": 2},
+    )
+    removed = store.delete_version_projection(tenant_id=tenant, document_id="doc-2", version_no=1)
+    assert removed == 1
+    assert store.node_exists(tenant_id=tenant, label="Clause", key="c-v2")
+    store.delete_version_projection(tenant_id=tenant, document_id="doc-2", version_no=2)

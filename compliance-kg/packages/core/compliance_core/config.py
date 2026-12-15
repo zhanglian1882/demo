@@ -26,6 +26,11 @@ def _env_list(name: str, default: str) -> list[str]:
     return [item.strip() for item in _env(name, default).split(",") if item.strip()]
 
 
+def _resolve_path(value: str) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else (REPO_ROOT / path).resolve()
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "compliance-kg-api"
@@ -43,6 +48,18 @@ class Settings:
     default_page_size: int = 50
     max_page_size: int = 200
     worker_poll_interval: float = 2.0
+    # 对象存储：local（默认，本地文件系统）| minio
+    object_store_backend: str = "local"
+    local_storage_root: Path = field(default=REPO_ROOT / "var" / "objects")
+    minio_endpoint: str = "127.0.0.1:9000"
+    minio_access_key: str = "compliance"
+    minio_secret_key: str = "compliance-kg"
+    minio_bucket: str = "compliance-kg"
+    minio_secure: bool = False
+    # 单文件上传上限（字节），默认 50MB
+    max_upload_bytes: int = 50 * 1024 * 1024
+    # 仅当 GRAPH_BACKEND=memory 时生效：桩数据的落盘路径，便于 API 与 Worker 共享；生产必须用 Neo4j
+    memory_graph_path: Path | None = field(default=REPO_ROOT / "var" / "memory-graph.json")
 
 
 @lru_cache(maxsize=1)
@@ -65,4 +82,17 @@ def get_settings() -> Settings:
         default_page_size=int(_env("DEFAULT_PAGE_SIZE", "50")),
         max_page_size=int(_env("MAX_PAGE_SIZE", "200")),
         worker_poll_interval=float(_env("WORKER_POLL_INTERVAL", "2.0")),
+        object_store_backend=_env("OBJECT_STORE_BACKEND", "local").lower(),
+        local_storage_root=_resolve_path(_env("LOCAL_STORAGE_ROOT", "var/objects")),
+        minio_endpoint=_env("MINIO_ENDPOINT", "127.0.0.1:9000"),
+        minio_access_key=_env("MINIO_ACCESS_KEY", _env("MINIO_ROOT_USER", "compliance")),
+        minio_secret_key=_env("MINIO_SECRET_KEY", _env("MINIO_ROOT_PASSWORD", "compliance-kg")),
+        minio_bucket=_env("MINIO_BUCKET", "compliance-kg"),
+        minio_secure=_env("MINIO_SECURE", "false").lower() in {"1", "true", "yes"},
+        max_upload_bytes=int(_env("MAX_UPLOAD_BYTES", str(50 * 1024 * 1024))),
+        memory_graph_path=(
+            _resolve_path(_env("MEMORY_GRAPH_PATH", "var/memory-graph.json"))
+            if _env("MEMORY_GRAPH_PATH", "var/memory-graph.json")
+            else None
+        ),
     )

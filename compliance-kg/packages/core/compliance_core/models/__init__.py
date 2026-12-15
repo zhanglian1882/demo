@@ -5,9 +5,24 @@
 
 from compliance_core.models.audit import AuditLog
 from compliance_core.models.base import Base, utcnow
+from compliance_core.models.clause import Clause, Entity, ExtractedTriple
+from compliance_core.models.document import Document, DocumentVersion
 from compliance_core.models.job import Job
 from compliance_core.models.project import Project
 from compliance_core.models.tenant import Tenant
 from compliance_core.models.user import User
 
-__all__ = ["AuditLog", "Base", "Job", "Project", "Tenant", "User", "utcnow"]
+__all__ = [
+    "AuditLog",
+    "Base",
+    "Clause",
+    "Document",
+    "DocumentVersion",
+    "Entity",
+    "ExtractedTriple",
+    "Job",
+    "Project",
+    "Tenant",
+    "User",
+    "utcnow",
+]

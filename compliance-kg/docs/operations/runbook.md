@@ -62,6 +62,11 @@ Worker 参数：
 | `DOMAIN_PACK_ROOT` | `<repo>/domain-packs` | 领域包根目录 |
 | `CORS_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | 允许的前端来源 |
 | `WORKER_POLL_INTERVAL` | `2.0` | Worker 轮询间隔 |
+| `OBJECT_STORE_BACKEND` | `local` | `local`（本地文件系统）或 `minio` |
+| `LOCAL_STORAGE_ROOT` | `<repo>/var/objects` | 本地对象存储根目录，按 `{tenantId}/{documentId}/v{n}/` 分目录 |
+| `MINIO_ENDPOINT` / `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` / `MINIO_BUCKET` / `MINIO_SECURE` | 见 `.env.example` | MinIO 连接（需 `pip install -e ".[minio]"`） |
+| `MAX_UPLOAD_BYTES` | `52428800` | 单文件上传上限 |
+| `MEMORY_GRAPH_PATH` | `<repo>/var/memory-graph.json` | 仅 `GRAPH_BACKEND=memory` 时生效；桩数据落盘，供 API/Worker 跨进程共享 |
 
 配置集中在 `packages/core/compliance_core/config.py`，API 与 Worker 共用，避免两处漂移。
 
@@ -90,6 +95,12 @@ curl -s http://127.0.0.1:8000/v1/domain-packs | head -c 300
 | `make migrate` 报连接失败 | PostgreSQL 未起或 `.env` 未加载 | 先 `compose ps` 确认 healthy，再 `set -a && . ./.env && set +a` |
 | Worker 不处理任务 | Worker 未启动 / jobType 未注册 | 看 Worker 日志；未注册类型会被置为 `FAILED` 并写明原因 |
 | 前端页面空白并报跨域 | 直接访问 8000 而非 5173 | 走 `npm run dev`（Vite 代理 `/v1`），或把前端地址加入 `CORS_ORIGINS` |
+| 文档一直 `QUEUED` | Worker 未启动 | 启动 `make worker`；仓库型任务可用 `--once` 单步验证 |
+| 文档 `FAILED`，错误含 `ParseError` | 文件损坏 / 扫描件无文本 / 类型不支持 | 看 `errorMessage`；扫描件需 OCR（未实现）；修复后可点「重试解析」 |
+| `409 DOCUMENT_NOT_PARSED` | 该版本还没解析成功 | 先跑 Worker，或查看版本的 `errorMessage` |
+| `404 GRAPH_PROJECTION_MISSING` | 图库里没有该文档的投影 | 解析成功后 Worker 才会投影；若刚换过图后端（如从 memory 切 Neo4j），需要重新解析一次 |
+| 图页面节点比预期少 | 子图深度不足 | 条款树有"章/节/条/项"多层，默认深度 4 才能展开到实体；可用 `?depth=4` |
+| memory 桩数据串了/不一致 | 桩文件被多个进程读写 | 删掉 `var/memory-graph.json` 后重新解析；生产请用 Neo4j |
 
 ## 6. 日志与排查
 
@@ -111,3 +122,6 @@ FROM audit_logs ORDER BY created_at DESC LIMIT 20;
 3. 无自动重试/退避、无任务超时回收、无幂等键。
 4. 无监控指标与告警（Task 7）；当前只有 `/healthz`、`/readyz` 与结构化日志。
 5. 无备份/恢复脚本；`pgdata`、`neo4jdata` 为 Compose 命名卷。
+6. 第二阶段的对象存储默认是本地目录，多副本部署需要改成 MinIO（实现已提供，但未在真实 MinIO 上验证）。
+7. `memory` 图桩的文件持久化只适合单机开发；多进程并发写同一文件没有锁保护。
+8. 文档解析是同步长任务（Worker 内一次跑完），超大文件会长时间占用 Worker；暂无任务超时与心跳。

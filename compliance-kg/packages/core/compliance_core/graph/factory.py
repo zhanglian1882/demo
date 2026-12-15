@@ -20,10 +20,11 @@ def build_graph_store(
     neo4j_password: str,
     neo4j_database: str = "neo4j",
     neo4j_timeout: float = 5.0,
+    memory_graph_path: str | None = None,
 ) -> GraphStore:
     normalized = (backend or "neo4j").lower()
     if normalized == "memory":
-        return MemoryGraphStore()
+        return MemoryGraphStore(memory_graph_path)
     if normalized != "neo4j":
         raise ValueError(f"未知图存储后端: {backend}（可选 {sorted(_BACKENDS)}）")
     return Neo4jGraphStore(
@@ -44,6 +45,7 @@ def get_graph_store(settings: Any) -> GraphStore:
         neo4j_password=settings.neo4j_password,
         neo4j_database=settings.neo4j_database,
         neo4j_timeout=settings.neo4j_timeout,
+        memory_graph_path=getattr(settings, "memory_graph_path", None),
     )
 
 

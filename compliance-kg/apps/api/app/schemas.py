@@ -123,3 +123,124 @@ class DomainPackOut(CamelModel):
     lock_version: str | None = None
     files: list[DomainPackFileOut]
     manifest: dict[str, Any]
+
+
+# ---- 文档与版本 ---------------------------------------------------
+class DocumentVersionOut(CamelModel):
+    id: str
+    document_id: str
+    version_no: int
+    sha256: str
+    size_bytes: int
+    mime_type: str
+    original_filename: str
+    parse_status: str
+    page_count: int | None
+    clause_count: int | None
+    parser: str | None
+    error_message: str | None
+    supersedes_version_id: str | None
+    created_at: datetime
+
+
+class DocumentOut(CamelModel):
+    id: str
+    tenant_id: str
+    project_id: str
+    title: str
+    doc_type: str
+    source_type: str
+    current_version_id: str | None
+    created_at: datetime
+    current_version: DocumentVersionOut | None = None
+    version_count: int = 0
+
+
+class DocumentDetailOut(DocumentOut):
+    versions: list[DocumentVersionOut] = Field(default_factory=list)
+
+
+class UploadAccepted(CamelModel):
+    document_id: str
+    version_id: str | None
+    version_no: int | None
+    job_id: str | None
+    parse_status: str
+    duplicate: bool
+    links: dict[str, str] = Field(default_factory=dict)
+
+
+# ---- 条款 / 实体 / 三元组 -----------------------------------------
+class ClauseOut(CamelModel):
+    id: str
+    document_id: str
+    version_id: str
+    parent_id: str | None
+    level: int
+    clause_type: str
+    clause_no: str
+    title: str | None
+    content: str
+    path: str
+    ordinal: int
+    page: int | None
+    bbox: list[float] | None
+
+
+class ClauseTreeNode(ClauseOut):
+    children: list["ClauseTreeNode"] = Field(default_factory=list)
+
+
+class EntityOut(CamelModel):
+    entity_type: str
+    value: str
+    normalized_value: str
+    start_offset: int
+    end_offset: int
+    page: int | None
+    bbox: list[float] | None
+    extractor: str
+    confidence: float
+
+
+class TripleOut(CamelModel):
+    triple_status: str
+    subject_type: str
+    subject_value: str
+    predicate: str
+    object_type: str
+    object_value: str
+    evidence: list[dict[str, Any]]
+    confidence: float
+    extractor: str
+
+
+class ClauseDetailOut(ClauseOut):
+    entities: list[EntityOut] = Field(default_factory=list)
+    candidate_triples: list[TripleOut] = Field(default_factory=list)
+    fused_triples: list[TripleOut] = Field(default_factory=list)
+
+
+# ---- 子图 ---------------------------------------------------------
+class GraphNodeItem(CamelModel):
+    label: str
+    key: str
+    properties: dict[str, Any]
+
+
+class GraphEdgeItem(CamelModel):
+    type: str
+    source_label: str
+    source_key: str
+    target_label: str
+    target_key: str
+    properties: dict[str, Any]
+
+
+class SubgraphOut(CamelModel):
+    nodes: list[GraphNodeItem]
+    edges: list[GraphEdgeItem]
+    truncated: bool
+    backend: str
+    root: dict[str, str]
+

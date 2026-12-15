@@ -15,6 +15,9 @@ from sqlalchemy.orm import Session
 
 from compliance_core.graph import GraphStore
 from compliance_core.models import Job
+from compliance_core.repositories import DocumentRepository, DocumentVersionRepository
+from compliance_ingestion.objectstore import ObjectStore
+from compliance_ingestion.pipeline import PipelineError, run_pipeline
 
 
 @dataclass
@@ -22,6 +25,7 @@ class JobContext:
     session: Session
     job: Job
     graph: GraphStore
+    store: ObjectStore | None = None
 
 
 Handler = Callable[[JobContext], dict[str, Any]]
@@ -54,7 +58,42 @@ def handle_graph_smoke(ctx: JobContext) -> dict[str, Any]:
     }
 
 
+def handle_ingestion_pipeline(ctx: JobContext) -> dict[str, Any]:
+    """文档接入流水线：解析 → 条款树 → 规则抽取 → 图谱投影。
+
+    任何失败都会把 DocumentVersion 置为 FAILED 并写明原因（这就是异常队列），
+    然后向上抛异常，由 Worker 把任务标为 FAILED；重试走 retry 接口重新入队。
+    """
+    if ctx.store is None:
+        raise PipelineError("未配置对象存储，无法执行 ingestion.pipeline")
+    payload = ctx.job.payload or {}
+    document_id = payload.get("documentId")
+    version_id = payload.get("versionId")
+    if not document_id or not version_id:
+        raise PipelineError("任务缺少 documentId 或 versionId")
+
+    tenant_id = ctx.job.tenant_id
+    document = DocumentRepository(ctx.session, tenant_id).get(document_id)
+    if document is None:
+        raise PipelineError(f"文档不存在或不属于当前租户: {document_id}")
+    versions = DocumentVersionRepository(ctx.session, tenant_id)
+    version = versions.get(version_id)
+    if version is None or version.document_id != document.id:
+        raise PipelineError(f"文档版本不存在: {version_id}")
+
+    try:
+        return run_pipeline(
+            ctx.session, ctx.graph, ctx.store, tenant_id=tenant_id, document=document, version=version
+        )
+    except Exception as exc:
+        versions.mark(
+            version, parse_status="FAILED", error_message=f"{type(exc).__name__}: {exc}"
+        )
+        raise
+
+
 HANDLERS: dict[str, Handler] = {
     "system.noop": handle_noop,
     "graph.smoke": handle_graph_smoke,
+    "ingestion.pipeline": handle_ingestion_pipeline,
 }

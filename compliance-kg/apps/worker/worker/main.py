@@ -23,6 +23,7 @@ from compliance_core.enums import JobStatus
 from compliance_core.graph import GraphStore, get_graph_store
 from compliance_core.job_state import ensure_transition
 from compliance_core.repositories import AuditLogRepository, JobQueue
+from compliance_ingestion.objectstore import build_object_store
 
 from worker.handlers import HANDLERS, JobContext
 
@@ -32,6 +33,7 @@ logger = logging.getLogger("worker")
 def process_one(
     session_factory,
     graph: GraphStore,
+    store=None,
 ) -> bool:
     """领取并处理一个任务；返回是否处理了任务。"""
     session = session_factory()
@@ -64,7 +66,7 @@ def process_one(
             logger.warning("job failed (no handler) job_id=%s job_type=%s", job_id, job.job_type)
         else:
             try:
-                result = handler(JobContext(session=session, job=job, graph=graph))
+                result = handler(JobContext(session=session, job=job, graph=graph, store=store))
             except Exception as exc:  # 单任务失败不影响 Worker 与其他租户任务
                 ensure_transition(current, JobStatus.FAILED)
                 job.error_message = f"{type(exc).__name__}: {exc}"
@@ -104,6 +106,7 @@ def run(
     engine = create_db_engine(settings.database_url)
     session_factory = create_session_factory(engine)
     graph = get_graph_store(settings)
+    store = build_object_store(settings)
     interval = poll_interval if poll_interval is not None else settings.worker_poll_interval
     processed = 0
     logger.info(
@@ -114,7 +117,7 @@ def run(
     )
     try:
         while True:
-            worked = process_one(session_factory, graph)
+            worked = process_one(session_factory, graph, store)
             if worked:
                 processed += 1
                 if max_jobs is not None and processed >= max_jobs:

@@ -37,11 +37,13 @@ onMounted(refresh)
     <el-header class="app-header">
       <div class="brand">
         <strong>合规知识图谱平台</strong>
-        <span>第一阶段控制台 · 项目与图库冒烟</span>
+        <span>第一阶段控制台 · 项目、文档与图谱</span>
       </div>
       <nav class="app-nav">
         <router-link to="/">项目列表</router-link>
-        <router-link to="/graph">图谱冒烟</router-link>
+        <router-link to="/documents">文档与条款</router-link>
+        <router-link to="/graph">图谱视图</router-link>
+        <router-link to="/smoke">图库冒烟</router-link>
       </nav>
       <div class="header-spacer" />
       <div class="tenant-picker">

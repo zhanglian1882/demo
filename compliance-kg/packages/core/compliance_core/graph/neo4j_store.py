@@ -1,6 +1,7 @@
-"""Neo4j 5 适配层（最小实现）。
+"""Neo4j 5 适配层。
 
-只用参数化 Cypher，标签走白名单；不做开放式图查询，符合"预置模板 + 受限 Cypher"的约束。
+只用参数化 Cypher，标签/关系类型走白名单；不做开放式图查询，符合"预置模板 + 受限 Cypher"的约束。
+所有节点/关系都带 tenant_id，读写强制按租户过滤。
 """
 
 from __future__ import annotations
@@ -8,10 +9,12 @@ from __future__ import annotations
 from typing import Any
 
 from compliance_core.graph.base import (
+    GraphEdge,
     GraphHealth,
     GraphNode,
     sanitize_properties,
     validate_label,
+    validate_rel_type,
 )
 
 
@@ -76,7 +79,7 @@ class Neo4jGraphStore:
                 detail=f"{self.uri} 不可用：{type(exc).__name__}: {exc}",
             )
 
-    # ---- 最小读写 -------------------------------------------------
+    # ---- 节点 -----------------------------------------------------
     def upsert_node(
         self,
         *,
@@ -93,11 +96,7 @@ class Neo4jGraphStore:
             "RETURN n.tenant_id AS tenant_id, n.node_key AS node_key, properties(n) AS props"
         )
         rows = self._run(
-            query,
-            tenant_id=tenant_id,
-            key=key,
-            props=props,
-            updated_at=_now_iso(),
+            query, tenant_id=tenant_id, key=key, props=props, updated_at=_now_iso()
         )
         if not rows:
             raise RuntimeError("Neo4j 写入未返回节点")
@@ -108,6 +107,15 @@ class Neo4jGraphStore:
         return GraphNode(
             tenant_id=row["tenant_id"], label=safe_label, key=row["node_key"], properties=stored
         )
+
+    def node_exists(self, *, tenant_id: str, label: str, key: str) -> bool:
+        safe_label = validate_label(label)
+        rows = self._run(
+            f"MATCH (n:`{safe_label}` {{tenant_id: $tenant_id, node_key: $key}}) RETURN count(n) AS c",
+            tenant_id=tenant_id,
+            key=key,
+        )
+        return bool(rows and rows[0]["c"] > 0)
 
     def list_nodes(
         self, *, tenant_id: str, label: str | None = None, limit: int = 50
@@ -141,11 +149,108 @@ class Neo4jGraphStore:
             )
         return nodes
 
+    # ---- 关系 -----------------------------------------------------
+    def upsert_edge(
+        self,
+        *,
+        tenant_id: str,
+        rel_type: str,
+        src_label: str,
+        src_key: str,
+        dst_label: str,
+        dst_key: str,
+        properties: dict[str, Any] | None = None,
+    ) -> GraphEdge | None:
+        safe_rel = validate_rel_type(rel_type)
+        safe_src = validate_label(src_label)
+        safe_dst = validate_label(dst_label)
+        props = sanitize_properties(properties)
+        query = (
+            f"MATCH (a:`{safe_src}` {{tenant_id: $tenant_id, node_key: $src_key}}) "
+            f"MATCH (b:`{safe_dst}` {{tenant_id: $tenant_id, node_key: $dst_key}}) "
+            f"MERGE (a)-[r:`{safe_rel}`]->(b) "
+            "SET r += $props, r.tenant_id = $tenant_id "
+            "RETURN type(r) AS rel, properties(r) AS props"
+        )
+        rows = self._run(
+            query,
+            tenant_id=tenant_id,
+            src_key=src_key,
+            dst_key=dst_key,
+            props=props,
+        )
+        if not rows:
+            return None
+        return GraphEdge(
+            rel_type=safe_rel,
+            src_label=safe_src,
+            src_key=src_key,
+            dst_label=safe_dst,
+            dst_key=dst_key,
+            properties=dict(rows[0]["props"] or {}),
+        )
+
+    def neighbors(self, *, tenant_id: str, label: str, key: str) -> list[GraphEdge]:
+        safe_label = validate_label(label)
+        edges: list[GraphEdge] = []
+        outgoing = (
+            f"MATCH (a:`{safe_label}` {{tenant_id: $tenant_id, node_key: $key}})-[r]->(b) "
+            "WHERE b.tenant_id = $tenant_id "
+            "RETURN type(r) AS rel, properties(r) AS props, labels(b)[0] AS other_label, b.node_key AS other_key "
+            "LIMIT $limit"
+        )
+        incoming = (
+            f"MATCH (a:`{safe_label}` {{tenant_id: $tenant_id, node_key: $key}})<-[r]-(b) "
+            "WHERE b.tenant_id = $tenant_id "
+            "RETURN type(r) AS rel, properties(r) AS props, labels(b)[0] AS other_label, b.node_key AS other_key "
+            "LIMIT $limit"
+        )
+        for row in self._run(outgoing, tenant_id=tenant_id, key=key, limit=500):
+            edges.append(
+                GraphEdge(
+                    rel_type=row["rel"],
+                    src_label=safe_label,
+                    src_key=key,
+                    dst_label=row["other_label"] or "Unknown",
+                    dst_key=row["other_key"] or "",
+                    properties=dict(row["props"] or {}),
+                )
+            )
+        for row in self._run(incoming, tenant_id=tenant_id, key=key, limit=500):
+            edges.append(
+                GraphEdge(
+                    rel_type=row["rel"],
+                    src_label=row["other_label"] or "Unknown",
+                    src_key=row["other_key"] or "",
+                    dst_label=safe_label,
+                    dst_key=key,
+                    properties=dict(row["props"] or {}),
+                )
+            )
+        return edges
+
+    # ---- 清理 -----------------------------------------------------
     def delete_tenant_nodes(self, *, tenant_id: str) -> int:
         """测试与运维辅助：按租户清理图数据。"""
         rows = self._run(
             "MATCH (n {tenant_id: $tenant_id}) DETACH DELETE n RETURN count(n) AS deleted",
             tenant_id=tenant_id,
+        )
+        return int(rows[0]["deleted"]) if rows else 0
+
+    def delete_version_projection(
+        self, *, tenant_id: str, document_id: str, version_no: int
+    ) -> int:
+        """删除某文档某一版本在图上投影出的全部节点与关系（重放前调用，保证幂等）。
+
+        只删当前版本，保留历史版本节点，版本链才能通过 SUPERSEDES 表达。
+        """
+        rows = self._run(
+            "MATCH (n {tenant_id: $tenant_id, document_id: $document_id, version_no: $version_no}) "
+            "DETACH DELETE n RETURN count(n) AS deleted",
+            tenant_id=tenant_id,
+            document_id=document_id,
+            version_no=int(version_no),
         )
         return int(rows[0]["deleted"]) if rows else 0
 

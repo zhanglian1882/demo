@@ -111,12 +111,60 @@ QUEUED ──▶ RUNNING ──▶ SUCCEEDED
   接口与页面都显式标注 `memory`，且进程内存储，多进程（API/Worker）之间不共享。
 - 生产默认 `GRAPH_BACKEND=neo4j`；本阶段不做开放式图查询，只提供最小读写。
 
-## 7. 与后续任务的衔接点
+## 7. 文档接入与图谱投影（第二阶段）
+
+```text
+POST /v1/projects/{id}/documents
+  └─ sha256 去重（tenant_id + sha256 唯一） → 对象存储 put → document_versions(v1..vN)
+       └─ jobs(ingestion.pipeline) 202
+            └─ Worker: parse → split → extract → persist → project
+```
+
+### 7.1 数据模型
+
+| 表 | 作用 | 关键约束 |
+|---|---|---|
+| `documents` | 一份资料（跨版本稳定身份） | `tenant_id + project_id` 索引 |
+| `document_versions` | 每次内容变化一个版本 | `unique(tenant_id, sha256)` 去重；`unique(document_id, version_no)`；`supersedes_version_id` 版本链 |
+| `clauses` | 条款正本（章/节/条/项） | `parent_id` 自关联、`path` 物化路径、`page`+`bbox` 原文坐标、`char_start/char_end` |
+| `entities` | 规则抽取的实体 | 偏移相对条款正文，`extractor` 记录来源 |
+| `extracted_triples` | 候选/融合三元组 | `triple_status` 区分 `CANDIDATE`/`FUSED`，`evidence` 存页码+bbox+引文 |
+
+设计取向：**条款是正本，实体/三元组/图都是派生**。重试解析会先删除该版本条款（外键级联删除实体与三元组），
+再重放，因此同一版本可以反复解析而不产生重复数据。
+
+### 7.2 坐标与溯源
+
+- PDF：`page`（1 起）+ 行级 `bbox`，由 `ParsedDocument.locate(start, end)` 把字符区间映射回行盒并求并集。
+- DOCX：`page=1`、`bbox=null`、`span.paragraph` 记录段落序号；解析 warnings 中明确说明"仅定位到段落"。
+- 条款 `content` 为 `strip()` 后文本，`char_start` 指向原文起点；抽取器用 `abs_offset`（含前导空白补偿）
+  计算绝对偏移，保证实体 offset 能回指到文档全文。
+
+### 7.3 图谱 schema
+
+```text
+(:Document {tenant_id, node_key="{docId}:v{n}", document_id, version_no, title, page_count, clause_count})
+(:Clause   {tenant_id, node_key=clauseId, document_id, version_no, clause_no, level, path, page, excerpt})
+(:Entity   {tenant_id, node_key="{docId}:v{n}:{type}:{normalized}", document_id, version_no, entity_type, value})
+
+(Document)-[:CONTAINS]->(Clause 顶级)
+(Clause)-[:CONTAINS]->(Clause 子级)
+(Clause)-[:MENTIONS {count}]->(Entity)
+(Document vN)-[:SUPERSEDES]->(Document vN-1)
+```
+
+重放前按 `document_id + version_no` 清理（`delete_version_projection`），历史版本节点保留，
+因此版本链在图上可见，而子图查询遇到 `SUPERSEDES` 只展示旧版本节点、不展开其条款。
+
+`memory` 桩后端可把数据落到 `var/memory-graph.json` 并检测 mtime 重载，目的是让 API 与 Worker
+两个进程在无 Docker 环境看到同一份图；它有并发与规模限制，**不是图数据库**。
+
+## 8. 与后续任务的衔接点
 
 | 后续任务 | 本阶段已预留的接口 |
 |---|---|
 | Task 2 文档接入与条款库 | `jobs` 的 `job_type` 约定 `<domain>.<action>`；`Project` 已绑定 `domain_pack_id` |
-| Task 3 本体与抽取 | `DomainPack.ontologyRef` 与文件摘要；`graph` 适配层 |
+| Task 3 本体与抽取 | `DomainPack.ontologyRef` 与文件摘要；`knowledge.extraction.Extractor` 协议（模型抽取可插拔） |
 | Task 4 规则引擎 | `ruleTemplateRefs` 登记；`Job` 状态机与审计留痕 |
 | Task 5 筛查融合 | `screeningFlowRef` 流程定义（阶段与 jobType 映射已写） |
 | Task 6 报告 | `reportTemplateRefs` 模板与变量声明 |

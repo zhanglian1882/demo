@@ -16,6 +16,7 @@ from compliance_core.config import get_settings
 from app.errors import install_error_handlers
 from compliance_core.db import create_db_engine, create_session_factory
 from compliance_core.graph import get_graph_store
+from compliance_ingestion.objectstore import build_object_store
 
 
 @asynccontextmanager
@@ -26,6 +27,7 @@ async def lifespan(app: FastAPI):
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
     app.state.graph = get_graph_store(settings)
+    app.state.object_store = build_object_store(settings)
     try:
         yield
     finally:

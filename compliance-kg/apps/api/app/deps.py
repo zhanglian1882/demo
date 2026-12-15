@@ -9,6 +9,7 @@ from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
 from app.errors import ApiError
+from compliance_core.config import Settings, get_settings
 from compliance_core.enums import TenantStatus
 from compliance_core.graph import GraphStore
 from compliance_core.repositories import TenantRepository
@@ -36,6 +37,15 @@ def get_session(request: Request) -> Iterator[Session]:
 
 def get_graph(request: Request) -> GraphStore:
     return request.app.state.graph
+
+
+def get_store(request: Request):
+    """对象存储适配器（local 默认 / minio 可配置）。"""
+    return request.app.state.object_store
+
+
+def get_settings_dep() -> Settings:
+    return get_settings()
 
 
 def require_tenant(
