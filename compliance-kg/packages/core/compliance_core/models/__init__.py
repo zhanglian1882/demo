@@ -38,6 +38,14 @@ from compliance_core.models.rule import (
     RuleDefinition,
     RuleVersion,
 )
+from compliance_core.models.retrieval import (
+    CitationCheck,
+    FusedFinding,
+    ModelFinding,
+    RetrievalHit,
+    RetrievalRun,
+    ScreeningRun,
+)
 from compliance_core.models.tenant import Tenant
 from compliance_core.models.user import User
 
@@ -47,6 +55,7 @@ __all__ = [
     "BuildBatch",
     "ChangeSet",
     "ChangeSetItem",
+    "CitationCheck",
     "Clause",
     "ClauseDiff",
     "ClauseValidity",
@@ -57,12 +66,14 @@ __all__ = [
     "EntityMergeRecord",
     "ExtractedTriple",
     "Finding",
+    "FusedFinding",
     "FusionCandidate",
     "FusionDecision",
     "GraphSnapshot",
     "IndexOutbox",
     "InferenceTrace",
     "Job",
+    "ModelFinding",
     "OntologyConstraintDefinition",
     "OntologyEntityType",
     "OntologyPropertyDefinition",
@@ -70,8 +81,11 @@ __all__ = [
     "OntologyVersion",
     "Project",
     "ProjectFact",
+    "RetrievalHit",
+    "RetrievalRun",
     "RuleDefinition",
     "RuleVersion",
+    "ScreeningRun",
     "Tenant",
     "User",
     "ValidationIssue",

@@ -754,3 +754,196 @@ class EntityMergeDetailOut(CamelModel):
     aliases: list[EntityAliasOut] = Field(default_factory=list)
 
 
+# ---- 混合检索 -----------------------------------------------------
+class RetrievalFiltersIn(CamelModel):
+    document_ids: list[str] = Field(default_factory=list)
+    version_ids: list[str] = Field(default_factory=list)
+    clause_types: list[str] = Field(default_factory=list)
+    validity_status: str = Field(
+        default="ACTIVE",
+        pattern="^(ACTIVE|REPEALED|ALL)$",
+        description="条款效力过滤：ACTIVE=默认排除已废止，ALL=不过滤",
+    )
+
+
+class RetrievalSearchIn(CamelModel):
+    query: str = Field(min_length=1, max_length=500)
+    mode: str = Field(
+        default="hybrid", pattern="^(bm25|vector|relation|hybrid)$"
+    )
+    top_k: int = Field(default=10, ge=1, le=50)
+    filters: RetrievalFiltersIn = Field(default_factory=RetrievalFiltersIn)
+
+
+class RetrievalHitOut(CamelModel):
+    clause_id: str
+    document_id: str
+    document_title: str
+    version_id: str
+    version_no: int
+    clause_no: str
+    clause_type: str
+    title: str | None = None
+    snippet: str
+    content: str
+    page: int | None = None
+    bbox: list[float] | None = None
+    paragraph_index: int | None = None
+    validity_status: str
+    channels: list[str] = Field(default_factory=list)
+    channel_ranks: dict[str, Any] = Field(default_factory=dict)
+    scores: dict[str, Any] = Field(default_factory=dict)
+    score: float
+    rrf_score: float | None = None
+    rank: int
+    matched_terms: list[str] = Field(default_factory=list)
+
+
+class RetrievalSearchOut(CamelModel):
+    run_id: str
+    query: str
+    mode: str
+    hits: list[RetrievalHitOut] = Field(default_factory=list)
+    diagnostics: dict[str, Any] = Field(default_factory=dict)
+
+
+class RetrievalRunOut(CamelModel):
+    id: str
+    project_id: str
+    query: str
+    mode: str
+    filters: dict[str, Any] = Field(default_factory=dict)
+    top_k: int
+    result_count: int
+    embedding_provider: str
+    is_model: bool
+    elapsed_ms: int
+    diagnostics: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+# ---- 双引擎筛查 / 引用校验 / 融合 ---------------------------------
+class DualScreeningCreate(CamelModel):
+    provider: str = Field(default="heuristic", max_length=64)
+    rule_ids: list[str] = Field(default_factory=list)
+    rule_version_ids: list[str] = Field(default_factory=list)
+    as_of: datetime | None = None
+
+
+class ModelFindingOut(CamelModel):
+    id: str
+    project_id: str
+    screening_run_id: str
+    job_id: str | None
+    provider: str
+    provider_name: str
+    is_model: bool
+    object_type: str
+    object_key: str
+    stage: str | None
+    finding_type: str
+    risk_level: str
+    description: str
+    confidence: float
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    citation_status: str
+    citation_summary: dict[str, Any] = Field(default_factory=dict)
+    raw: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class ScreeningRunOut(CamelModel):
+    id: str
+    project_id: str
+    job_id: str | None
+    as_of: datetime | None
+    status: str
+    provider: str
+    provider_name: str
+    is_model: bool
+    engines: dict[str, Any] = Field(default_factory=dict)
+    stats: dict[str, Any] = Field(default_factory=dict)
+    fusion_summary: dict[str, Any] = Field(default_factory=dict)
+    error_message: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    created_at: datetime
+
+
+class CitationIssueOut(CamelModel):
+    code: str
+    message: str
+    field: str | None = None
+
+
+class CitationCheckOut(CamelModel):
+    id: str
+    project_id: str
+    screening_run_id: str | None
+    fused_finding_id: str | None
+    target_type: str
+    target_id: str
+    clause_id: str | None
+    clause_no: str | None
+    document_id: str | None
+    version_no: int | None
+    page: int | None
+    bbox: list[float] | None
+    paragraph_index: int | None
+    quote: str | None
+    existence_ok: bool
+    consistency_ok: bool
+    coordinate_ok: bool
+    accepted: bool
+    issues: list[CitationIssueOut] = Field(default_factory=list)
+    created_at: datetime
+
+
+class CitationReportOut(CamelModel):
+    scope: str
+    scope_id: str
+    status: str
+    total: int
+    accepted: int
+    rejected: int
+    by_code: dict[str, int] = Field(default_factory=dict)
+    checks: list[CitationCheckOut] = Field(default_factory=list)
+
+
+class FusedFindingOut(CamelModel):
+    id: str
+    project_id: str
+    screening_run_id: str
+    job_id: str | None
+    stage: str | None
+    object_type: str
+    object_key: str
+    finding_type: str
+    risk_level: str
+    description: str
+    confidence: float
+    status: str
+    incomplete: bool
+    requires_review: bool
+    review_status: str
+    conflict_level: str
+    engine_status: dict[str, Any] = Field(default_factory=dict)
+    citation_status: str
+    citation_summary: dict[str, Any] = Field(default_factory=dict)
+    rule_finding_ids: list[str] = Field(default_factory=list)
+    model_finding_ids: list[str] = Field(default_factory=list)
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    conflict: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class FusedFindingDetailOut(FusedFindingOut):
+    model_findings: list[ModelFindingOut] = Field(default_factory=list)
+    citation_checks: list[CitationCheckOut] = Field(default_factory=list)
+
+
+class ScreeningRunDetailOut(ScreeningRunOut):
+    model_findings: list[ModelFindingOut] = Field(default_factory=list)
+    fused_findings: list[FusedFindingOut] = Field(default_factory=list)
+
+

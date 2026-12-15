@@ -439,8 +439,111 @@ documentId=<已有文档 ID>   # 可选：作为新版本追加
 `tripleCountBefore/After`、`duplicateTriplesRemoved`、`mergeGroups`、`aliasCount`、
 `pendingReviewCandidates`、`conflictCandidates`、`conflictTriples`、`similarityMethod`。
 
-## 14. 尚未提供的接口
+## 14. 混合检索、双引擎筛查与引用校验（第六阶段）
 
-复核、报告与导出、模型筛查与结果融合仍未实现，本阶段不提供占位实现。
-OpenSearch 只写 `index_outbox` 占位，未接入真实索引服务。
-第五阶段只做**规则抽取结果**的质量闸门与融合，模型抽取与向量候选仅保留接口。
+### 14.1 检索
+
+`POST /v1/projects/{projectId}/retrieval/search`（同步 200）：
+
+```json
+{
+  "query": "投标保证金不得超过控制价",
+  "mode": "hybrid",
+  "topK": 10,
+  "filters": {
+    "documentIds": [],
+    "versionIds": [],
+    "clauseTypes": [],
+    "validityStatus": "ACTIVE"
+  }
+}
+```
+
+`mode`：`bm25` / `vector` / `relation` / `hybrid`。三路都强制租户与项目过滤；
+`validityStatus` 取 `ACTIVE`（默认，排除已废止）、`REPEALED`、`ALL`。
+
+响应包含 `runId`、`hits[]`（`clauseId/documentId/versionNo/clauseNo/content/page/bbox/
+paragraphIndex/channels/channelRanks/scores/score/rrfScore/rank/matchedTerms`）与
+`diagnostics`（`corpusSize`、`channels`、`embedding.provider=local-hashing-tfidf-v1`、
+`embedding.isModel=false`、`embedding.note`、`relation.backend/entityHits/error`、`warnings`）。
+
+`GET /v1/projects/{projectId}/retrieval/runs?limit=20`：检索审计记录（`mode/query/resultCount/
+embeddingProvider/isModel/diagnostics`）。
+
+### 14.2 双引擎筛查
+
+`POST /v1/projects/{projectId}/screenings/dual` → `202`：
+
+```json
+{"provider": "heuristic", "ruleIds": [], "ruleVersionIds": [], "asOf": "2026-12-15T10:00:00Z"}
+```
+
+- `provider=heuristic`：本地启发式（`isModel=false`，不联网）；
+- `provider=null`：模拟模型服务不可用，用于验证故障隔离；
+- 返回 `jobId`；Worker 执行 `screening.dual`，任务结果包含 `screeningRunId`、`status`、
+  `engines`、`stats`、`fusion`、`fusedFindings`、`warnings`。
+
+运行状态：`RUNNING` → `COMPLETED`（双引擎成功）/ `DEGRADED`（单引擎失败）/ `FAILED`（双失败）。
+单引擎失败时，另一引擎结论继续返回，融合结论 `incomplete=true`。
+
+`GET /v1/screening-runs?projectId={id}&status=`、`GET /v1/screening-runs/{runId}`：
+运行列表/详情，详情含 `engines.rule|model`（`status/error/findingCount/durationMs/provider/isModel/note`）、
+`modelFindings`、`fusedFindings`。
+
+### 14.3 融合结论与引用校验
+
+`GET /v1/projects/{projectId}/fused-findings?status=&riskLevel=&requiresReview=&runId=`；
+`GET /v1/fused-findings/{fusedId}`。
+
+融合状态：
+
+| 状态 | 含义 |
+|---|---|
+| `ALIGNED` | 双引擎同键、风险一致且证据重叠，置信度提升 |
+| `CONFLICT` | 风险等级差异或证据不重叠，`requiresReview=true`、`reviewStatus=PENDING` |
+| `RULE_ONLY` | 仅规则命中，`incomplete=true` |
+| `MODEL_ONLY` | 仅模型命中，`incomplete=true` |
+
+冲突等级：`HIGH`（引用校验被拒绝或风险差 ≥2）、`MEDIUM`（风险差 1 或证据不重叠）、`NONE`。
+
+`GET /v1/screening-runs/{runId}/citation-report`、
+`GET /v1/fused-findings/{fusedId}/citation-report`：
+
+```json
+{
+  "scope": "SCREENING_RUN",
+  "scopeId": "...",
+  "status": "PARTIAL",
+  "total": 17,
+  "accepted": 12,
+  "rejected": 5,
+  "byCode": {"CLAUSE_NOT_FOUND": 5},
+  "checks": [
+    {
+      "targetType": "RULE_FINDING",
+      "clauseId": "...",
+      "versionNo": 1,
+      "page": 2,
+      "bbox": [10, 20, 300, 60],
+      "paragraphIndex": null,
+      "quote": "...",
+      "existenceOk": true,
+      "consistencyOk": true,
+      "coordinateOk": true,
+      "accepted": true,
+      "issues": []
+    }
+  ]
+}
+```
+
+校验失败码：`CLAUSE_NOT_FOUND`、`CLAUSE_VERSION_MISMATCH`、`CLAUSE_OUT_OF_PROJECT`、
+`QUOTE_MISSING`、`QUOTE_MISMATCH`、`PAGE_OUT_OF_RANGE`、`PDF_PAGE_MISSING`、`BBOX_INVALID`、
+`BBOX_OUT_OF_PAGE`、`PAGE_SIZE_UNKNOWN`、`DOCX_PARAGRAPH_MISSING`、
+`DOCX_PARAGRAPH_OUT_OF_RANGE`、`DOCX_PARAGRAPH_MISMATCH`、`BBOX_UNEXPECTED_FOR_DOCX`。
+`accepted=false` 的证据不能作为放行依据，对应融合结论至少标为 `PARTIAL/REJECTED` 并进入人工复核。
+
+## 15. 尚未提供的接口
+
+真实向量模型（BGE 等）、公网大模型、人工复核审批流、跨运行全局归并、报告导出仍未实现，
+本阶段不提供占位实现。OpenSearch 只写 `index_outbox` 占位，未接入真实索引服务。

@@ -45,6 +45,14 @@ from compliance_core.repositories.rules import (
     RuleDefinitionRepository,
     RuleVersionRepository,
 )
+from compliance_core.repositories.retrieval import (
+    CitationCheckRepository,
+    FusedFindingRepository,
+    ModelFindingRepository,
+    RetrievalCorpusRepository,
+    RetrievalRunRepository,
+    ScreeningRunRepository,
+)
 from compliance_core.repositories.tenants import TenantRepository
 
 __all__ = [
@@ -52,6 +60,7 @@ __all__ = [
     "BuildBatchRepository",
     "ChangeSetItemRepository",
     "ChangeSetRepository",
+    "CitationCheckRepository",
     "ClauseDiffRepository",
     "ClauseRepository",
     "ClauseValidityRepository",
@@ -61,6 +70,7 @@ __all__ = [
     "EntityMergeRecordRepository",
     "EntityRepository",
     "FindingRepository",
+    "FusedFindingRepository",
     "FusionCandidateRepository",
     "FusionDecisionRepository",
     "GraphSnapshotRepository",
@@ -68,11 +78,15 @@ __all__ = [
     "InferenceTraceRepository",
     "JobQueue",
     "JobRepository",
+    "ModelFindingRepository",
     "OntologyRepository",
     "ProjectFactRepository",
     "ProjectRepository",
+    "RetrievalCorpusRepository",
+    "RetrievalRunRepository",
     "RuleDefinitionRepository",
     "RuleVersionRepository",
+    "ScreeningRunRepository",
     "TenantRepository",
     "TenantScopedRepository",
     "TripleRepository",

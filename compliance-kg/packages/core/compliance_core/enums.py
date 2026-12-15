@@ -92,3 +92,67 @@ class IndexStatus(str, Enum):
     PENDING = "PENDING"
     APPLIED = "APPLIED"
     REVERTED = "REVERTED"
+
+
+class RetrievalMode(str, Enum):
+    """检索模式：三路单通道 + 混合（RRF 融合）。"""
+
+    BM25 = "bm25"
+    VECTOR = "vector"
+    RELATION = "relation"
+    HYBRID = "hybrid"
+
+
+class RetrievalChannel(str, Enum):
+    """混合检索中的单路通道。"""
+
+    BM25 = "BM25"
+    VECTOR = "VECTOR"
+    RELATION = "RELATION"
+
+
+class ScreeningRunStatus(str, Enum):
+    """双引擎筛查运行状态。
+
+    DEGRADED=单引擎失败但另一引擎有结果；FAILED=双引擎均失败。
+    """
+
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    DEGRADED = "DEGRADED"
+    FAILED = "FAILED"
+
+
+class EngineStatus(str, Enum):
+    """单个引擎的执行状态。"""
+
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"
+
+
+class FusedFindingStatus(str, Enum):
+    """融合结论状态：双引擎一致、单引擎、冲突待复核。"""
+
+    ALIGNED = "ALIGNED"
+    RULE_ONLY = "RULE_ONLY"
+    MODEL_ONLY = "MODEL_ONLY"
+    CONFLICT = "CONFLICT"
+
+
+class FusedReviewStatus(str, Enum):
+    """融合结论的人工复核状态。"""
+
+    NOT_REQUIRED = "NOT_REQUIRED"
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class CitationStatus(str, Enum):
+    """引用校验总状态：任一引用失败即 REJECTED，缺少引用为 UNCHECKED。"""
+
+    ACCEPTED = "ACCEPTED"
+    PARTIAL = "PARTIAL"
+    REJECTED = "REJECTED"
+    UNCHECKED = "UNCHECKED"

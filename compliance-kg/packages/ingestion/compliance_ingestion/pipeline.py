@@ -331,6 +331,7 @@ def run_pipeline(
         version,
         parse_status="SUCCEEDED",
         page_count=parsed.page_count,
+        paragraph_count=parsed.paragraph_count,
         clause_count=len(clauses),
         parser=parsed.parser,
     )
@@ -346,6 +347,7 @@ def run_pipeline(
         "versionNo": version.version_no,
         "parser": parsed.parser,
         "pageCount": parsed.page_count,
+        "paragraphCount": parsed.paragraph_count,
         "clauseCount": len(clauses),
         "deletedClausesBeforeRetry": deleted,
         "entityCount": len(entities),

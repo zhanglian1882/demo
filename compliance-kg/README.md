@@ -593,7 +593,106 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 4. **PostgreSQL / Neo4j 未在真实实例验证**：图投影只在 memory 桩上跑通。
 5. **质量报告按批次全量保存**：未做问题级忽略/白名单；重跑会新增一份报告而不是覆盖历史。
 
-## 10. 相关文档
+## 10. 第六阶段：混合检索、模型筛查与结果融合
+
+本阶段在「解析 → 条款 → 规则 → 图谱 → 质量闸门 → 规则筛查」之上补齐检索与双引擎能力。
+**不接公网大模型**：向量是本地确定性 hash/TF-IDF（`is_model=false`，不是 BGE），
+模型筛查默认是本地启发式 provider（`provider=heuristic`），另有 `NullModelProvider` 模拟服务不可用。
+
+### 10.1 检索
+
+- 新增包 `compliance_retrieval`：
+  - `tokenize`：NFKC/小写/空白归一 + 中文单字与相邻二元组 + 拉丁词元；
+  - `BM25Index`：纯 Python BM25（k1=1.5、b=0.75），可替换为 OpenSearch；
+  - `EmbeddingProvider` 协议 + `HashingTfidfEmbeddingProvider`（256 维、blake2b 哈希、语料 IDF、
+    L2 归一），`VectorIndex` 做余弦召回；
+  - `RelationRecall`：从图谱 Entity/Clause 节点命中和 `MENTIONS` / `CONTAINS` 边扩展条款；
+  - `reciprocal_rank_fusion`：RRF（k=60）按条款去重、保留各通道排名/分数、稳定排序并截断。
+- 三路共用 `RetrievalFilters`：租户（仓储强制）、项目、文档/版本/条款类型、条款效力
+  （`ACTIVE` 默认排除已废止，`REPEALED` 仅已废止，`ALL` 不过滤）。
+- 检索运行与命中落 `retrieval_runs` / `retrieval_hits` 作为审计；`diagnostics` 明确记录
+  embedding provider、`isModel=false`、各通道命中数和关系召回图后端。
+
+### 10.2 引用校验
+
+`CitationValidator` 对每条 clause 证据做三项校验，任一失败即 `accepted=false`：
+
+1. **存在性**：`clause_id + version_no` 能在当前租户/项目正本中取到；外部法规等无法解析的
+   引用记为 `CLAUSE_NOT_FOUND`，版本不一致记 `CLAUSE_VERSION_MISMATCH`；
+2. **引文一致性**：`quote` / `contentPreview` 归一化后必须是条款正文子串，否则 `QUOTE_MISMATCH`；
+3. **坐标有效性**：
+   - PDF：页码在 `1..page_count`（`PAGE_OUT_OF_RANGE`），bbox 结构合法（`BBOX_INVALID`）
+     且落在真实页面尺寸内（`BBOX_OUT_OF_PAGE`，页面尺寸由对象存储 + PyMuPDF 读取）；
+   - DOCX：段落序号必填（`DOCX_PARAGRAPH_MISSING`）、在 `1..paragraph_count` 内
+     （`DOCX_PARAGRAPH_OUT_OF_RANGE`）且与条款锚定段落一致（`DOCX_PARAGRAPH_MISMATCH`）；
+     不应提供 bbox（`BBOX_UNEXPECTED_FOR_DOCX`）。
+- 解析流水线新增 `document_versions.paragraph_count` 与 `clauses.paragraph_index`，
+  让 DOCX 引用也能定位到段落。
+
+### 10.3 双引擎与融合
+
+- 新增包 `compliance_screening`：
+  - `ModelScreeningProvider` 协议；`HeuristicModelProvider`（关键词定位 + 阈值比较，
+    `provider=heuristic`、`is_model=false`、`note` 明确不是大模型）；`NullModelProvider` 抛
+    `ModelProviderUnavailable`；provider 注册表支持测试注入 fixture；
+  - `run_dual_screening`：规则引擎在主线程使用数据库会话，模型 provider 在线程池并行执行；
+    任一方异常只记录该引擎 `FAILED`，另一方结果继续；
+  - 状态：双成功 `COMPLETED`；单引擎失败 `DEGRADED`（结论标 `incomplete`）；双失败 `FAILED`
+    并让任务失败；
+  - `fuse_findings`：按（环节、对象类型、对象键、疑点类型）对齐，用引用条款交集判断证据重叠；
+    一致且证据重叠 → `ALIGNED` 并提升置信度；风险等级差异或证据不重叠 → `CONFLICT` 且
+    `requires_review=true`（`HIGH`：引用被拒绝或风险差 ≥2；`MEDIUM`：风险差 1 或证据不重叠）；
+    单引擎 → `RULE_ONLY` / `MODEL_ONLY`，`incomplete=true`；
+  - 落库：`screening_runs`（引擎状态/统计）、`model_findings`（原始证据 + 引用状态）、
+    `fused_findings`（融合结论 + 引擎状态 + 引用摘要 + 冲突）、`citation_checks`（逐条校验）。
+
+### 10.4 API 与前端
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/projects/{id}/retrieval/search` | `mode=bm25/vector/relation/hybrid`，202 无、同步 200 |
+| GET | `/v1/projects/{id}/retrieval/runs` | 检索审计记录 |
+| POST | `/v1/projects/{id}/screenings/dual` | 双引擎筛查，`202 + jobId` |
+| GET | `/v1/screening-runs?projectId=`、`/v1/screening-runs/{id}` | 运行列表/详情（引擎状态、模型结论、融合结论） |
+| GET | `/v1/projects/{id}/fused-findings`、`/v1/fused-findings/{id}` | 融合结论列表/详情 |
+| GET | `/v1/screening-runs/{id}/citation-report`、`/v1/fused-findings/{id}/citation-report` | 引用校验报告 |
+
+前端新增 `/search`「混合检索」与 `/screening`「双引擎筛查」：模式切换、效力/文档过滤、
+片段高亮、通道与 RRF 分数、引擎状态卡、融合结论表、引用校验标记与详情抽屉。
+
+### 10.5 实测结果（2026-12-15，本次执行环境）
+
+| 项 | 命令/方式 | 结果 |
+|---|---|---|
+| 全量测试 | `.venv/bin/python -m pytest -q` | **171 passed, 6 skipped**（跳过均为 Neo4j 集成用例，无 Docker/Java） |
+| 迁移 0006 | SQLite `alembic upgrade head` + PG 离线 DDL | 通过，新增 6 张表 + 2 个定位列 |
+| 三路召回 | 样例 PDF 20 条款，查询「投标保证金不得超过控制价」 | BM25/向量/关系各命中 5 条，Top1 均为「第五条」 |
+| 混合检索 | `mode=hybrid` | Top1 同时命中 BM25+VECTOR+RELATION，RRF=0.0442623 |
+| 双引擎（启发式） | `provider=heuristic` | `COMPLETED`；规则 6 条、模型 7 条、融合 7 条、引用校验 17 条 |
+| 融合分级 | 同上 | `ALIGNED` 5（发票/资质/保证金/合同等）、`CONFLICT` 1（投标有效期，规则引用外部法规被拒）、`MODEL_ONLY` 1（保证金比例接近上限） |
+| 引用报告 | `GET /screening-runs/{id}/citation-report` | `PARTIAL`，12/17 通过；外部法规引用 `CLAUSE_NOT_FOUND` 被拒绝 |
+| 模型故障隔离 | `provider=null` | 任务 `SUCCEEDED`、运行 `DEGRADED`、模型 `FAILED`、融合全部 `RULE_ONLY` 且 `incomplete=true` |
+| 规则故障隔离 | 测试注入 `_run_rule_engine` 异常 | 任务 `SUCCEEDED`、运行 `DEGRADED`、规则 `FAILED`、融合全部 `MODEL_ONLY` |
+| 双引擎失败 | 规则异常 + `provider=null` | 任务 `FAILED`、运行 `FAILED`，错误信息包含「双引擎均失败」 |
+| 跨租户 | 乙租户访问甲的检索/运行/融合结论 | 检索 404、运行 404、融合列表/详情 404 |
+| 前端构建 | `npm run build`（vue-tsc + vite） | 通过 |
+| **真实向量模型 / 公网大模型** | — | **未接入**：环境无模型服务，向量为 hash/TF-IDF，模型为本地启发式或 Null 桩 |
+| **PostgreSQL / Neo4j 服务** | 真实实例 | **仍未启动**：无 Docker；PG 仅离线 DDL + SQLite 等价执行，Neo4j 用例跳过 |
+
+### 10.6 已知限制（第六阶段）
+
+1. **向量不是语义模型**：hash/TF-IDF 只做词元级相似度，不能替代 BGE；`EmbeddingProvider`
+   已留接口，替换时需重建索引。
+2. **关系召回依赖图谱质量**：只在 memory 桩验证；图谱为空时该路返回空并在 diagnostics 提示，
+   混合检索仍可由 BM25/向量兜底。
+3. **模型 provider 是启发式**：阈值和关键词与规则模板部分重合，模型侧结论不代表真实模型能力；
+   测试通过 fixture provider 覆盖「带证据的模型 Finding」。
+4. **引用校验的页面尺寸**依赖对象存储 + PyMuPDF；对象缺失时 bbox 校验会拒绝（`PAGE_SIZE_UNKNOWN`），
+   这是有意保守。
+5. **融合只在一次筛查运行内对齐**：跨运行/跨版本未做全局归并；冲突只落 `PENDING`，
+   人工复核工作流（批准/驳回）不在本阶段范围。
+
+## 11. 相关文档
 
 - [架构说明](docs/architecture/overview.md)
 - [接口清单](docs/api/rest.md)
@@ -604,3 +703,4 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 - [第三阶段验收记录](docs/acceptance/stage3.md)
 - [第四阶段验收记录](docs/acceptance/stage4.md)
 - [第五阶段验收记录](docs/acceptance/stage5.md)
+- [第六阶段验收记录](docs/acceptance/stage6.md)

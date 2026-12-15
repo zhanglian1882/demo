@@ -43,6 +43,7 @@ class ClauseNode:
     char_end: int
     page: int | None
     bbox: list[float] | None
+    paragraph_index: int | None = None
 
     def to_row(self) -> dict:
         return {
@@ -57,6 +58,7 @@ class ClauseNode:
             "ordinal": self.ordinal,
             "page": self.page,
             "bbox": self.bbox,
+            "paragraph_index": self.paragraph_index,
             "char_start": self.char_start,
             "char_end": self.char_end,
         }
@@ -126,6 +128,7 @@ def split_clauses(parsed: ParsedDocument, *, document_id: str = "") -> list[Clau
             char_end=len(text),
             page=parsed.locate(0, len(text))[0],
             bbox=parsed.locate(0, len(text))[1],
+            paragraph_index=parsed.locate_paragraph(0, len(text)),
         )
         return [clause]
 
@@ -166,6 +169,7 @@ def split_clauses(parsed: ParsedDocument, *, document_id: str = "") -> list[Clau
                 char_end=end,
                 page=page,
                 bbox=bbox,
+                paragraph_index=parsed.locate_paragraph(marker.start, end),
             )
         )
     return clauses

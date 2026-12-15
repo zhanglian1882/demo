@@ -28,6 +28,7 @@ from compliance_ingestion.pipeline import (
     run_pipeline,
 )
 from compliance_rules.engine import run_screening
+from compliance_screening.runner import run_dual_screening
 
 
 @dataclass
@@ -154,9 +155,46 @@ def handle_rule_screening(ctx: JobContext) -> dict[str, Any]:
     return result
 
 
+def handle_dual_screening(ctx: JobContext) -> dict[str, Any]:
+    """双引擎筛查：规则引擎与模型 provider 并行，故障隔离后融合结论与引用校验。"""
+    payload = ctx.job.payload or {}
+    project_id = payload.get("projectId")
+    if not project_id:
+        raise ValueError("双引擎筛查任务缺少 projectId")
+    project = ProjectRepository(ctx.session, ctx.job.tenant_id).get(str(project_id))
+    if project is None:
+        raise ValueError(f"项目不存在或不属于当前租户: {project_id}")
+
+    result = run_dual_screening(
+        ctx.session,
+        ctx.graph,
+        ctx.store,
+        tenant_id=ctx.job.tenant_id,
+        project=project,
+        job_id=ctx.job.id,
+        payload=payload,
+    )
+    AuditLogRepository(ctx.session, ctx.job.tenant_id).record(
+        action="screening.dual.completed",
+        object_type="Job",
+        object_id=ctx.job.id,
+        detail={
+            "projectId": project.id,
+            "screeningRunId": result["screeningRunId"],
+            "status": result["status"],
+            "ruleFindings": result["stats"]["ruleFindings"],
+            "modelFindings": result["stats"]["modelFindings"],
+            "fusedFindings": result["stats"]["fusedFindings"],
+            "provider": result["provider"]["name"],
+        },
+    )
+    return result
+
+
 HANDLERS: dict[str, Handler] = {
     "system.noop": handle_noop,
     "graph.smoke": handle_graph_smoke,
     "ingestion.pipeline": handle_ingestion_pipeline,
     "rule.screening": handle_rule_screening,
+    "screening.dual": handle_dual_screening,
 }

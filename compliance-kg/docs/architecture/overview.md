@@ -245,13 +245,54 @@ ValidationReport（ERROR 整批拒入）──┬─ BLOCKED：只保留条款�
 - **图谱是派生视图**：批次投影节点带 `build_batch_id`；`memory` 桩与 Neo4j 共用 GraphStore 协议。
 - **无模型依赖**：名称规范化与字符串相似度完全确定性；`EmbeddingProvider` 只是接口占位。
 
-## 11. 与后续任务的衔接点
+## 11. 第六阶段新增组件：混合检索、双引擎筛查与融合
+
+```text
+Clause 正本（含 page/bbox/paragraph_index）
+   │
+   ├─ ① 检索：compliance_retrieval
+   │     BM25（纯 Python）──┐
+   │     Vector（hash/TF-IDF）┼─ RRF 去重 + 截断 ─→ retrieval_hits
+   │     Relation（图谱 MENTIONS/CONTAINS）┘
+   │
+Project Facts + Clauses
+   │
+   ├─ ② 双引擎：compliance_screening.run_dual_screening
+   │     规则引擎（session 主线程） ──┐
+   │     模型 provider（线程池并行） ─┴─ 故障隔离 ─→ screening_runs(engines/status)
+   │
+   ├─ ③ 引用校验：CitationValidator
+   │     existence（clause_id + version，租户/项目）
+   │     consistency（quote ⊂ 条款正文）
+   │     coordinate（PDF page/bbox、DOCX paragraph）
+   │       └─ accepted=false → 证据拒绝，不能作为放行依据
+   │
+   └─ ④ 融合：fuse_findings
+         对齐键（环节/对象类型/对象键/疑点类型）+ 引用条款交集
+         → ALIGNED（置信度提升）/ CONFLICT（人工复核）/ RULE_ONLY / MODEL_ONLY
+         → fused_findings + model_findings + citation_checks
+```
+
+关键取舍：
+
+- **检索可替换**：BM25 是纯 Python 实现，接口与 OpenSearch 对齐；向量通过 `EmbeddingProvider`
+  协议替换，默认实现明确标注 `is_model=false`（hash/TF-IDF，不是 BGE）。
+- **关系召回可降级**：图谱异常只影响 RELATION 通道，混合检索仍有 BM25/向量结果，并在
+  diagnostics 记录错误。
+- **故障隔离优先于一致性**：单引擎失败仍返回另一侧结论，运行状态 `DEGRADED`、融合结论
+  `incomplete=true`；只有双引擎都失败才让任务 `FAILED`。
+- **引用是放行门槛**：引用校验逐条落 `citation_checks`；失败证据不参与“一致结论”的判定，
+  并把融合结论推到 `CONFLICT` + 人工复核。
+- **模型是桩而非假模型**：启发式 provider 的 note 明确写出“不是大模型”，Null provider 用于
+  验证不可用路径；测试 fixture 覆盖“带证据的模型 Finding”。
+
+## 12. 与后续任务的衔接点
 
 | 后续任务 | 本阶段已预留的接口 |
 |---|---|
 | Task 2 文档接入与条款库 | `jobs` 的 `job_type` 约定 `<domain>.<action>`；`Project` 已绑定 `domain_pack_id` |
 | Task 3 本体与抽取 | `DomainPack.ontologyRef` 与文件摘要；`knowledge.extraction.Extractor` 协议（模型抽取可插拔） |
 | Task 4 规则引擎与动态更新 | Step 1–5 全部完成：DSL、五算子、版本/窗口/优先级/冲突、推理链、条款比对/影响/变更集/快照回退 |
-| Task 5 筛查融合 | `rule.screening` 任务与统一 Finding 结构；模型筛查可复用同一 Finding/Trace 表 |
-| Task 6 报告 | `reportTemplateRefs` 模板与变量声明；Finding/Trace 可直接作为底稿数据源 |
+| Task 5 筛查融合 | 已完成：混合检索 + 双引擎（规则/模型）+ 引用校验 + FusedFinding；真实向量模型与人工复核审批流待接入 |
+| Task 6 报告 | `reportTemplateRefs` 模板与变量声明；Finding/FusedFinding/Trace 可直接作为底稿数据源 |
 | Task 7 安全运维 | 租户隔离测试基线；需补 RLS、密钥、备份、监控 |

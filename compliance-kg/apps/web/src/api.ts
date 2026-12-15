@@ -575,6 +575,192 @@ export interface FusionDecisionResult {
   mergeRecordCreated: number
 }
 
+// ---- 混合检索 / 双引擎筛查 / 引用校验 ----
+export type RetrievalMode = 'bm25' | 'vector' | 'relation' | 'hybrid'
+
+export interface RetrievalFilters {
+  documentIds?: string[]
+  versionIds?: string[]
+  clauseTypes?: string[]
+  validityStatus?: 'ACTIVE' | 'REPEALED' | 'ALL'
+}
+
+export interface RetrievalHit {
+  clauseId: string
+  documentId: string
+  documentTitle: string
+  versionId: string
+  versionNo: number
+  clauseNo: string
+  clauseType: string
+  title: string | null
+  snippet: string
+  content: string
+  page: number | null
+  bbox: number[] | null
+  paragraphIndex: number | null
+  validityStatus: string
+  channels: string[]
+  channelRanks: Record<string, number>
+  scores: Record<string, number>
+  score: number
+  rrfScore: number | null
+  rank: number
+  matchedTerms: string[]
+}
+
+export interface RetrievalSearchResult {
+  runId: string
+  query: string
+  mode: RetrievalMode | string
+  hits: RetrievalHit[]
+  diagnostics: Record<string, unknown>
+}
+
+export interface RetrievalRun {
+  id: string
+  projectId: string
+  query: string
+  mode: string
+  filters: Record<string, unknown>
+  topK: number
+  resultCount: number
+  embeddingProvider: string
+  isModel: boolean
+  elapsedMs: number
+  diagnostics: Record<string, unknown>
+  createdAt: string
+}
+
+export interface EngineState {
+  status: 'SUCCEEDED' | 'FAILED' | 'SKIPPED' | string
+  error: string | null
+  findingCount: number
+  durationMs: number
+  engine?: string
+  provider?: string
+  providerName?: string
+  isModel?: boolean
+  note?: string
+}
+
+export interface ScreeningRun {
+  id: string
+  projectId: string
+  jobId: string | null
+  asOf: string | null
+  status: 'RUNNING' | 'COMPLETED' | 'DEGRADED' | 'FAILED' | string
+  provider: string
+  providerName: string
+  isModel: boolean
+  engines: Record<string, EngineState>
+  stats: Record<string, unknown>
+  fusionSummary: Record<string, unknown>
+  errorMessage: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  createdAt: string
+}
+
+export interface ModelFinding {
+  id: string
+  projectId: string
+  screeningRunId: string
+  jobId: string | null
+  provider: string
+  providerName: string
+  isModel: boolean
+  objectType: string
+  objectKey: string
+  stage: string | null
+  findingType: string
+  riskLevel: string
+  description: string
+  confidence: number
+  evidence: Array<Record<string, unknown>>
+  citationStatus: string
+  citationSummary: Record<string, unknown>
+  raw: Record<string, unknown>
+  createdAt: string
+}
+
+export interface CitationIssue {
+  code: string
+  message: string
+  field: string | null
+}
+
+export interface CitationCheck {
+  id: string
+  projectId: string
+  screeningRunId: string | null
+  fusedFindingId: string | null
+  targetType: string
+  targetId: string
+  clauseId: string | null
+  clauseNo: string | null
+  documentId: string | null
+  versionNo: number | null
+  page: number | null
+  bbox: number[] | null
+  paragraphIndex: number | null
+  quote: string | null
+  existenceOk: boolean
+  consistencyOk: boolean
+  coordinateOk: boolean
+  accepted: boolean
+  issues: CitationIssue[]
+  createdAt: string
+}
+
+export interface CitationReport {
+  scope: string
+  scopeId: string
+  status: string
+  total: number
+  accepted: number
+  rejected: number
+  byCode: Record<string, number>
+  checks: CitationCheck[]
+}
+
+export interface FusedFinding {
+  id: string
+  projectId: string
+  screeningRunId: string
+  jobId: string | null
+  stage: string | null
+  objectType: string
+  objectKey: string
+  findingType: string
+  riskLevel: string
+  description: string
+  confidence: number
+  status: 'ALIGNED' | 'RULE_ONLY' | 'MODEL_ONLY' | 'CONFLICT' | string
+  incomplete: boolean
+  requiresReview: boolean
+  reviewStatus: string
+  conflictLevel: string
+  engineStatus: Record<string, EngineState>
+  citationStatus: string
+  citationSummary: Record<string, unknown>
+  ruleFindingIds: string[]
+  modelFindingIds: string[]
+  evidence: Array<Record<string, unknown>>
+  conflict: Record<string, unknown>
+  createdAt: string
+}
+
+export interface ScreeningRunDetail extends ScreeningRun {
+  modelFindings: ModelFinding[]
+  fusedFindings: FusedFinding[]
+}
+
+export interface FusedFindingDetail extends FusedFinding {
+  modelFindings: ModelFinding[]
+  citationChecks: CitationCheck[]
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -955,4 +1141,84 @@ export const api = {
       { tenantId },
     )
   },
+
+  // ---- 混合检索 / 双引擎筛查 / 引用校验 ----
+  searchRetrieval: (
+    tenantId: string,
+    projectId: string,
+    payload: {
+      query: string
+      mode: RetrievalMode
+      topK?: number
+      filters?: RetrievalFilters
+    },
+  ) =>
+    request<RetrievalSearchResult>(`/v1/projects/${projectId}/retrieval/search`, {
+      method: 'POST',
+      body: payload,
+      tenantId,
+    }),
+  listRetrievalRuns: (tenantId: string, projectId: string, limit = 20) =>
+    request<RetrievalRun[]>(
+      `/v1/projects/${projectId}/retrieval/runs?limit=${limit}`,
+      { tenantId },
+    ),
+  createDualScreening: (
+    tenantId: string,
+    projectId: string,
+    payload: {
+      provider?: string
+      ruleIds?: string[]
+      ruleVersionIds?: string[]
+      asOf?: string
+    } = {},
+  ) =>
+    request<{ jobId: string; status: string; jobType: string; projectId: string | null }>(
+      `/v1/projects/${projectId}/screenings/dual`,
+      { method: 'POST', body: payload, tenantId },
+    ),
+  listScreeningRuns: (
+    tenantId: string,
+    projectId: string,
+    params: { status?: string; limit?: number } = {},
+  ) => {
+    const query = new URLSearchParams({ projectId })
+    Object.entries(params).forEach(([key, value]) => {
+      if (value) query.set(key, String(value))
+    })
+    return request<ScreeningRun[]>(`/v1/screening-runs?${query}`, { tenantId })
+  },
+  getScreeningRun: (tenantId: string, runId: string) =>
+    request<ScreeningRunDetail>(`/v1/screening-runs/${runId}`, { tenantId }),
+  listFusedFindings: (
+    tenantId: string,
+    projectId: string,
+    params: {
+      status?: string
+      riskLevel?: string
+      requiresReview?: boolean
+      runId?: string
+    } = {},
+  ) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        query.set(key, String(value))
+      }
+    })
+    return request<FusedFinding[]>(
+      `/v1/projects/${projectId}/fused-findings${query.toString() ? `?${query}` : ''}`,
+      { tenantId },
+    )
+  },
+  getFusedFinding: (tenantId: string, fusedId: string) =>
+    request<FusedFindingDetail>(`/v1/fused-findings/${fusedId}`, { tenantId }),
+  getRunCitationReport: (tenantId: string, runId: string) =>
+    request<CitationReport>(`/v1/screening-runs/${runId}/citation-report`, {
+      tenantId,
+    }),
+  getFusedCitationReport: (tenantId: string, fusedId: string) =>
+    request<CitationReport>(`/v1/fused-findings/${fusedId}/citation-report`, {
+      tenantId,
+    }),
 }

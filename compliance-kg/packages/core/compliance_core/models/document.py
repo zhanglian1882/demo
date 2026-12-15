@@ -79,6 +79,8 @@ class DocumentVersion(Base, TimestampMixin):
     # QUEUED / RUNNING / SUCCEEDED / FAILED（与统一任务状态同词汇）
     parse_status: Mapped[str] = mapped_column(String(16), nullable=False, default="QUEUED")
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # DOCX 段落总数（1 起编号）；引用校验时用于判断段落序号是否越界
+    paragraph_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     clause_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     parser: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)

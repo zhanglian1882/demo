@@ -8,12 +8,16 @@ import FindingsView from './views/FindingsView.vue'
 import ChangesView from './views/ChangesView.vue'
 import QualityView from './views/QualityView.vue'
 import FusionView from './views/FusionView.vue'
+import SearchView from './views/SearchView.vue'
+import ScreeningView from './views/ScreeningView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'projects', component: ProjectsView, meta: { title: '项目列表' } },
     { path: '/documents', name: 'documents', component: DocumentsView, meta: { title: '文档与条款' } },
+    { path: '/search', name: 'search', component: SearchView, meta: { title: '混合检索' } },
+    { path: '/screening', name: 'screening', component: ScreeningView, meta: { title: '双引擎筛查' } },
     { path: '/quality', name: 'quality', component: QualityView, meta: { title: '质量闸门' } },
     { path: '/fusion', name: 'fusion', component: FusionView, meta: { title: '融合裁决' } },
     { path: '/rules', name: 'rules', component: RulesView, meta: { title: '规则管理' } },

@@ -48,6 +48,8 @@ class Clause(Base, TimestampMixin):
     ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
     page: Mapped[int | None] = mapped_column(Integer, nullable=True)
     bbox: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    # DOCX 无分页信息：保存段落序号（1 起），用于引用坐标校验
+    paragraph_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     char_start: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     char_end: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 

@@ -64,6 +64,22 @@ class ParsedDocument:
                 ]
         return page, box
 
+    def locate_paragraph(self, start: int, end: int) -> int | None:
+        """把字符区间映射回 DOCX 段落序号（1 起）；PDF 返回 None。"""
+        for span in self.spans:
+            if span.paragraph is None:
+                continue
+            if span.start >= end or span.end <= start:
+                continue
+            return span.paragraph
+        return None
+
+    @property
+    def paragraph_count(self) -> int:
+        """DOCX 段落总数（1 起）；PDF 为 0。"""
+        values = [span.paragraph for span in self.spans if span.paragraph]
+        return max(values) if values else 0
+
 
 def detect_kind(filename: str, mime_type: str | None = None) -> str:
     suffix = Path(filename).suffix.lower()
