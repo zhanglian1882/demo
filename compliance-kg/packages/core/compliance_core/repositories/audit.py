@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy.orm import Session
 
 from compliance_core.models import AuditLog
@@ -30,13 +32,29 @@ class AuditLogRepository(TenantScopedRepository):
         self.session.flush()
         return log
 
-    def list(self, *, limit: int = 100, offset: int = 0) -> list[AuditLog]:
-        stmt = (
-            self._scoped(AuditLog)
-            .order_by(AuditLog.created_at.desc())
-            .limit(limit)
-            .offset(offset)
-        )
+    def list(
+        self,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        action: str | None = None,
+        actor_id: str | None = None,
+        object_type: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[AuditLog]:
+        stmt = self._scoped(AuditLog)
+        if action:
+            stmt = stmt.where(AuditLog.action == action)
+        if actor_id:
+            stmt = stmt.where(AuditLog.actor_id == actor_id)
+        if object_type:
+            stmt = stmt.where(AuditLog.object_type == object_type)
+        if since is not None:
+            stmt = stmt.where(AuditLog.created_at >= since)
+        if until is not None:
+            stmt = stmt.where(AuditLog.created_at <= until)
+        stmt = stmt.order_by(AuditLog.created_at.desc()).limit(limit).offset(offset)
         return list(self.session.scalars(stmt))
 
 

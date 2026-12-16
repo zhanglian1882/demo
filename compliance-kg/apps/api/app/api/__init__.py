@@ -3,6 +3,8 @@
 from fastapi import APIRouter
 
 from app.api import (
+    admin,
+    auth,
     changes,
     documents,
     domain_packs,
@@ -16,10 +18,14 @@ from app.api import (
     quality,
     retrieval,
     rules,
+    system,
     tenants,
 )
 
 api_router = APIRouter()
+api_router.include_router(auth.router)
+api_router.include_router(admin.router)
+api_router.include_router(system.router)
 api_router.include_router(tenants.router)
 api_router.include_router(projects.router)
 api_router.include_router(documents.router)

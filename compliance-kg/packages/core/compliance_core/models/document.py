@@ -83,6 +83,8 @@ class DocumentVersion(Base, TimestampMixin):
     paragraph_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     clause_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     parser: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # 解析耗时（毫秒）：写入后由 /metrics 聚合为解析耗时直方图（跨进程可见）
+    parse_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     supersedes_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)

@@ -1034,16 +1034,33 @@ export class ApiError extends Error {
   }
 }
 
+const TOKEN_KEY = 'compliance-kg.token'
+
+export function getStoredToken(): string {
+  return localStorage.getItem(TOKEN_KEY) ?? ''
+}
+
+export function storeToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token)
+}
+
+export function clearStoredToken(): void {
+  localStorage.removeItem(TOKEN_KEY)
+}
+
 interface RequestOptions {
   method?: string
   body?: unknown
   tenantId?: string
+  anonymous?: boolean
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {}
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   if (options.tenantId) headers['X-Tenant-Id'] = options.tenantId
+  const token = getStoredToken()
+  if (token && !options.anonymous) headers['Authorization'] = `Bearer ${token}`
 
   const response = await fetch(`${BASE}${path}`, {
     method: options.method ?? 'GET',
@@ -1056,6 +1073,17 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   if (!response.ok) {
     const error = data?.error ?? {}
+    if (response.status === 401) {
+      clearStoredToken()
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'))
+    }
+    if (response.status === 403) {
+      window.dispatchEvent(
+        new CustomEvent('auth:forbidden', {
+          detail: { message: error.message ?? '权限不足' },
+        }),
+      )
+    }
     throw new ApiError(
       error.message ?? `请求失败（HTTP ${response.status}）`,
       response.status,
@@ -1065,7 +1093,106 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return data as T
 }
 
+// ---- 认证与系统管理 ----
+export interface AuthConfig {
+  authMode: 'header' | 'token' | string
+  issuer: string
+  clientId: string
+  redirectUri: string
+  audience: string
+  scopes: string[]
+  mockIdpEnabled: boolean
+  jwksEnabled: boolean
+  tokenTtl: number
+  demoUsers: Array<{ subject: string; name: string; email: string; roles: string[] }>
+}
+
+export interface MeInfo {
+  subject: string
+  tenantId: string
+  roles: string[]
+  permissions: string[]
+  email: string | null
+  name: string | null
+  authMode: string
+  tokenExpiresAt: number | null
+}
+
+export interface AdminUser {
+  id: string
+  tenantId: string
+  email: string
+  displayName: string
+  role: string
+  isActive: boolean
+  createdAt: string
+}
+
+export interface RoleInfo {
+  name: string
+  permissions: string[]
+  displayName: string
+}
+
+export interface AuditLogEntry {
+  id: string
+  tenantId: string
+  actorId: string | null
+  action: string
+  objectType: string
+  objectId: string | null
+  detail: Record<string, unknown>
+  createdAt: string
+}
+
 export const api = {
+  getAuthConfig: () => request<AuthConfig>('/v1/auth/config', { anonymous: true }),
+  mockLogin: (payload: { tenantId: string; subject: string; roles: string[]; email?: string; name?: string }) =>
+    request<{ accessToken: string; tokenType: string; expiresIn: number; claims: Record<string, unknown> }>(
+      '/v1/auth/mock-login',
+      { method: 'POST', body: payload, anonymous: true },
+    ),
+  getMe: (tenantId?: string) => request<MeInfo>('/v1/auth/me', { tenantId }),
+  getSystemInfo: (tenantId: string) =>
+    request<{
+      version: string
+      authMode: string
+      database: string
+      graphBackend: string
+      metricsEnabled: boolean
+      mockIdpEnabled: boolean
+      tenantId: string
+    }>('/v1/system/info', { tenantId }),
+
+  // ---- 系统管理 ----
+  listUsers: (tenantId: string) => request<AdminUser[]>('/v1/admin/users', { tenantId }),
+  createUser: (
+    tenantId: string,
+    payload: { email: string; displayName: string; role: string; isActive?: boolean },
+  ) => request<AdminUser>('/v1/admin/users', { method: 'POST', body: payload, tenantId }),
+  updateUser: (
+    tenantId: string,
+    userId: string,
+    payload: { role?: string; isActive?: boolean },
+  ) =>
+    request<AdminUser>(`/v1/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: payload,
+      tenantId,
+    }),
+  listRoles: (tenantId: string) => request<RoleInfo[]>('/v1/admin/roles', { tenantId }),
+  listAuditLogs: (
+    tenantId: string,
+    params: { action?: string; actorId?: string; objectType?: string; limit?: number } = {},
+  ) => {
+    const query = new URLSearchParams()
+    if (params.action) query.set('action', params.action)
+    if (params.actorId) query.set('actorId', params.actorId)
+    if (params.objectType) query.set('objectType', params.objectType)
+    query.set('limit', String(params.limit ?? 100))
+    return request<AuditLogEntry[]>(`/v1/admin/audit-logs?${query.toString()}`, { tenantId })
+  },
+
   listTenants: () => request<Tenant[]>('/v1/tenants'),
   createTenant: (payload: { name: string; slug: string }) =>
     request<Tenant>('/v1/tenants', { method: 'POST', body: payload }),
@@ -1624,7 +1751,10 @@ export const api = {
     }),
   downloadReportExport: async (tenantId: string, exportId: string) => {
     const response = await fetch(`${BASE}/v1/report-exports/${exportId}/download`, {
-      headers: { 'X-Tenant-Id': tenantId },
+      headers: {
+        'X-Tenant-Id': tenantId,
+        ...(getStoredToken() ? { Authorization: `Bearer ${getStoredToken()}` } : {}),
+      },
     })
     if (!response.ok) {
       const text = await response.text()

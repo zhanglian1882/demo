@@ -122,8 +122,92 @@ FROM audit_logs ORDER BY created_at DESC LIMIT 20;
 1. 无 Docker 的环境下只能用 SQLite + `memory` 图后端做链路冒烟，**不是部署形态**。
 2. Worker 为单实例轮询，多 Worker 需要 `SELECT ... FOR UPDATE SKIP LOCKED`（未实现）。
 3. 无自动重试/退避、无任务超时回收、无幂等键。
-4. 无监控指标与告警（Task 7）；当前只有 `/healthz`、`/readyz` 与结构化日志。
+4. 监控指标与告警已提供（`/metrics` + `infra/monitoring/alerts.yml`），但仅在单实例上验证；
+   多副本需在 Prometheus 侧按实例聚合。
 5. 无备份/恢复脚本；`pgdata`、`neo4jdata` 为 Compose 命名卷。
 6. 第二阶段的对象存储默认是本地目录，多副本部署需要改成 MinIO（实现已提供，但未在真实 MinIO 上验证）。
 7. `memory` 图桩的文件持久化只适合单机开发；多进程并发写同一文件没有锁保护。
 8. 文档解析是同步长任务（Worker 内一次跑完），超大文件会长时间占用 Worker；暂无任务超时与心跳。
+
+## 8. 第八阶段补充：认证、RLS、指标与压测
+
+### 8.1 启用令牌认证
+
+```bash
+AUTH_MODE=token \
+OIDC_ISSUER=http://127.0.0.1:8000/v1/auth \
+OIDC_CLIENT_ID=compliance-kg-web \
+OIDC_REDIRECT_URI=http://127.0.0.1:5173/auth/callback \
+OIDC_AUDIENCE=compliance-kg-api \
+OIDC_LOCAL_SECRET='请替换为随机密钥' \
+MOCK_IDP_ENABLED=true \
+.venv/bin/uvicorn app.main:app --app-dir apps/api --host 0.0.0.0 --port 8000
+```
+
+- 无公网 IdP 时可用 `/v1/auth/mock-login` 或 `/v1/auth/authorize` + `/v1/auth/token`
+  获取令牌；前端 `/login` 页面已内置演示账号（ADMIN/AUDITOR/OPERATOR/VIEWER）。
+- 生产必须 `MOCK_IDP_ENABLED=false`、替换 `OIDC_LOCAL_SECRET`，并配置
+  `OIDC_JWKS_URI`（需安装可选依赖 `cryptography` 以启用 RS256 验签）。
+- 令牌失效表现：接口 401（`WWW-Authenticate: Bearer`），前端自动清理令牌并跳转登录。
+
+### 8.2 PostgreSQL RLS 上线步骤
+
+1. 以迁移账号执行 `alembic upgrade head`（0008 会创建策略并 `FORCE ROW LEVEL SECURITY`）；
+2. 应用连接账号**不能是表 owner 或 superuser**，否则 `FORCE` 之外仍可能绕过策略；
+3. 应用每个请求在事务内执行 `SET LOCAL app.tenant_id = '<tenant>'`
+   （由 `require_tenant` 自动完成，无需业务代码改动）；
+4. 验证（需真实 PG）：
+
+```sql
+-- 会话 A：设置租户后只能看到该租户数据
+SET LOCAL app.tenant_id = '<tenant-a>';
+SELECT count(*) FROM findings;
+
+-- 未设置租户时应返回 0 行（策略不匹配）
+RESET app.tenant_id;
+SELECT count(*) FROM findings;
+```
+
+5. 回滚：`alembic downgrade 0007_review_reports` 会删除策略并关闭 RLS。
+
+**注意**：本环境无 PostgreSQL，以上步骤未实机验证；SQLite 下不启用 RLS，
+隔离仍由仓储层保证。
+
+### 8.3 指标与告警接入
+
+```bash
+# 抓取检查
+curl -s http://127.0.0.1:8000/metrics | grep -E 'job_queue_depth|parse_duration|graph_available'
+
+# Prometheus（示例配置已给出）
+prometheus --config.file=infra/monitoring/prometheus.yml
+```
+
+告警规则在 `infra/monitoring/alerts.yml`，包含任务积压、5xx 错误率、P95 延迟、
+图库/数据库不可用、图谱写入失败、任务失败激增、导出失败、引用拒绝激增。
+结构化日志为 JSON Lines，按 `traceId` 关联审计 `detail.traceId`。
+
+### 8.4 压测复现
+
+```bash
+python scripts/loadtest_task7.py --base-url http://127.0.0.1:8000 \
+  --review-requests 100 --review-concurrency 100 \
+  --parse-requests 20 --parse-concurrency 20 \
+  --timeout 240 --job-timeout 400 --json-out var/loadtest-task7.json
+```
+
+- 脚本会自动创建租户、项目与 20 份内容不同的 DOCX；
+- 解析失败/排队会体现在 `errorRate`、`jobsEnqueued`、`jobsCompleted`；
+- 本环境 SQLite 单写者导致 20 并发解析未达标（40% 500），Worker 已对锁冲突重试；
+  PostgreSQL 环境应复测后再下结论。
+
+### 8.5 常见排查
+
+| 现象 | 优先检查 |
+|---|---|
+| 全部接口 401 | `AUTH_MODE`、令牌 `exp/iss/aud`、`OIDC_LOCAL_SECRET` |
+| 部分接口 403 | 角色权限点（`GET /v1/auth/me` 的 `permissions`） |
+| 403 TENANT_MISMATCH | 前端 `X-Tenant-Id` 与令牌 `tenant_id` 是否一致 |
+| `/metrics` 缺失解析耗时 | 是否有成功解析任务（`parse_duration_ms` 为空则不产生样本） |
+| 任务积压告警 | Worker 进程、`jobs` 表 `QUEUED` 数量、`graph.write.failed` 审计 |
+| 导出失败告警 | `report_exports.error_message`、导出目录磁盘、PDF 字体 |

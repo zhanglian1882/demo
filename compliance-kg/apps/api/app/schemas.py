@@ -1204,3 +1204,121 @@ class OperationsStatsOut(CamelModel):
     review_records: dict[str, Any] = Field(default_factory=dict)
 
 
+
+# ---- 认证与授权 ---------------------------------------------------
+class AuthConfigOut(CamelModel):
+    auth_mode: str
+    issuer: str
+    client_id: str
+    redirect_uri: str
+    audience: str
+    scopes: list[str] = Field(default_factory=lambda: ["openid", "profile"])
+    mock_idp_enabled: bool = False
+    jwks_enabled: bool = False
+    token_ttl: int = 3600
+    demo_users: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class MockLoginIn(CamelModel):
+    tenant_id: str = Field(alias="tenantId", min_length=1, max_length=64)
+    subject: str = Field(min_length=1, max_length=36)
+    roles: list[str] = Field(default_factory=lambda: ["AUDITOR"])
+    email: str | None = Field(default=None, max_length=255)
+    name: str | None = Field(default=None, max_length=120)
+
+
+class AuthorizeIn(CamelModel):
+    tenant_id: str = Field(alias="tenantId", min_length=1, max_length=64)
+    subject: str = Field(min_length=1, max_length=64)
+    roles: list[str] = Field(default_factory=lambda: ["AUDITOR"])
+    code_challenge: str = Field(min_length=20, max_length=128)
+    code_challenge_method: str = Field(default="S256", pattern="^(S256|plain)$")
+    client_id: str | None = None
+    redirect_uri: str | None = None
+    state: str | None = None
+    email: str | None = None
+    name: str | None = None
+
+
+class AuthorizeOut(CamelModel):
+    code: str
+    state: str | None = None
+    redirect_uri: str
+    expires_in: int
+
+
+class TokenIn(CamelModel):
+    code: str = Field(min_length=8)
+    code_verifier: str = Field(min_length=8, max_length=128)
+    client_id: str | None = None
+    redirect_uri: str | None = None
+    grant_type: str = Field(default="authorization_code", pattern="^authorization_code$")
+
+
+class TokenOut(CamelModel):
+    access_token: str
+    token_type: str = "Bearer"
+    expires_in: int
+    scope: str = "openid profile"
+    claims: dict[str, Any] = Field(default_factory=dict)
+
+
+class MeOut(CamelModel):
+    subject: str
+    tenant_id: str
+    roles: list[str] = Field(default_factory=list)
+    permissions: list[str] = Field(default_factory=list)
+    email: str | None = None
+    name: str | None = None
+    auth_mode: str = "header"
+    token_expires_at: int | None = None
+
+
+# ---- 系统管理 -----------------------------------------------------
+class UserOut(CamelModel):
+    id: str
+    tenant_id: str
+    email: str
+    display_name: str
+    role: str
+    is_active: bool
+    created_at: datetime
+
+
+class UserCreateIn(CamelModel):
+    email: str = Field(min_length=3, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    display_name: str = Field(min_length=1, max_length=120)
+    role: str = Field(default="AUDITOR", max_length=32)
+    is_active: bool = True
+
+
+class UserUpdateIn(CamelModel):
+    role: str | None = Field(default=None, max_length=32)
+    is_active: bool | None = None
+
+
+class RoleOut(CamelModel):
+    name: str
+    permissions: list[str] = Field(default_factory=list)
+    display_name: str
+
+
+class AuditLogOut(CamelModel):
+    id: str
+    tenant_id: str
+    actor_id: str | None
+    action: str
+    object_type: str
+    object_id: str | None
+    detail: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class SystemInfoOut(CamelModel):
+    version: str
+    auth_mode: str
+    database: str
+    graph_backend: str
+    metrics_enabled: bool
+    mock_idp_enabled: bool
+    tenant_id: str

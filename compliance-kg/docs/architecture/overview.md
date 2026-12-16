@@ -333,4 +333,42 @@ fused_findings（含 review_decision）
 | Task 4 规则引擎与动态更新 | Step 1–5 全部完成：DSL、五算子、版本/窗口/优先级/冲突、推理链、条款比对/影响/变更集/快照回退 |
 | Task 5 筛查融合 | 已完成：混合检索 + 双引擎（规则/模型）+ 引用校验 + FusedFinding；真实向量模型待接入 |
 | Task 6 报告与复核 | 已完成：复核工作台、报告模板/快照/版本对比、双级审批、三格式导出与运营统计；PDF 字体嵌入待本地 TTF |
-| Task 7 安全运维 | 租户隔离测试基线；需补 RLS、密钥、备份、监控 |
+| Task 7 安全运维 | 已完成：OIDC+PKCE（Mock IdP）、RBAC 权限点、审计扩展、traceId、Prometheus 指标与告警、压测脚本、20 场景验收矩阵；RLS 仅离线 DDL 校验，20 并发解析受 SQLite 单写者限制未达标 |
+
+## 14. 第八阶段：安全与可观测性架构
+
+### 14.1 认证与授权链路
+
+```
+请求 → TraceMiddleware（traceId）
+     → require_tenant（Bearer → TokenVerifier → claims → 角色/权限；header 模式降级 ADMIN）
+     → apply_tenant_setting（PostgreSQL RLS 上下文）
+     → require_permission("review" | "report.approve" | ...)
+     → 业务处理器（仓储层仍强制 tenant_id 过滤）
+```
+
+- **双模式**：`AUTH_MODE=header` 保持开发/测试零改动；`AUTH_MODE=token` 启用真实令牌流。
+- **防御纵深**：令牌租户与请求头租户冲突直接 403；仓储层始终附加 `tenant_id`；
+  PostgreSQL 再加 RLS（`FORCE`，应用账号也不能绕过）。
+- **权限点即契约**：前后端共用同一组字符串；前端按 `permissions` 隐藏入口，
+  后端仍是唯一裁决方。
+
+### 14.2 审计与日志
+
+- 审计与业务写操作同事务提交，`detail.traceId` 与响应头 `X-Trace-Id` 一致；
+- 登录发生在租户上下文建立之前，因此登录接口先校验租户再 `SET LOCAL app.tenant_id`
+  写审计；租户不存在时只写结构化日志（无法归属租户）；
+- 结构化日志为 JSON Lines，字段固定，可直接接入 Loki/ELK。
+
+### 14.3 指标与告警
+
+- 进程内指标（HTTP）与数据库聚合指标（队列、解析耗时、引用拒绝、图写入失败、
+  导出失败）在 `/metrics` 抓取时合并输出，跨进程也能看到真实值；
+- 解析耗时写入 `document_versions.parse_duration_ms`，避免“Worker 内存指标 API 看不到”；
+- 告警规则独立于应用代码（`infra/monitoring/alerts.yml`），阈值可按部署环境调整。
+
+### 14.4 压测方法
+
+`scripts/loadtest_task7.py` 以“真实 HTTP + 自动引导数据”的方式压测：复核查询走
+列表接口，解析负载并发生成内容不同的 DOCX 上传并等待任务终态；输出环境、并发、
+p50/p95/p99 与错误率。SQLite 单写者导致 20 并发解析未达标，瓶颈与数据写入验收文档。

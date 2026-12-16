@@ -19,6 +19,7 @@ from app.deps import (
     get_graph,
     get_session,
     get_settings_dep,
+    require_permission,
     require_tenant,
 )
 from app.errors import ApiError
@@ -123,7 +124,7 @@ def _validate(
 )
 def create_rule_version(
     payload: dict[str, Any],
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("rule.manage")),
     session: Session = Depends(get_session),
     graph: GraphStore = Depends(get_graph),
     settings: Settings = Depends(get_settings_dep),
@@ -219,7 +220,7 @@ def create_rule_version(
 def validate_rule(
     rule_id: str,
     payload: RuleValidateRequest,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("rule.manage")),
     session: Session = Depends(get_session),
     graph: GraphStore = Depends(get_graph),
     settings: Settings = Depends(get_settings_dep),
@@ -322,7 +323,7 @@ def update_rule_status(
     rule_id: str,
     version: str,
     payload: RuleStatusUpdate,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("rule.manage")),
     session: Session = Depends(get_session),
 ) -> RuleDefinitionOut:
     versions_repo = RuleVersionRepository(session, ctx.tenant_id)

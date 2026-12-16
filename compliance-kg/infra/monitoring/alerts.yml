@@ -1,0 +1,110 @@
+# Prometheus 告警规则（Task 7）
+#
+# 指标来源：API `/metrics`（compliance-kg 应用自带文本 exposition）。
+# 关键告警：任务积压、错误率、图库不可用、导出失败。
+groups:
+  - name: compliance-kg-availability
+    rules:
+      - alert: ComplianceGraphUnavailable
+        expr: graph_available == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: compliance-kg
+        annotations:
+          summary: "图存储不可用（Neo4j/memory 探测失败）"
+          description: "graph_available 连续 2 分钟为 0。文档接入与筛查的图谱投影会失败，请检查 NEO4J_URI 与图库进程。"
+
+      - alert: ComplianceDatabaseUnavailable
+        expr: database_available == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: compliance-kg
+        annotations:
+          summary: "业务数据库不可用"
+          description: "database_available 连续 1 分钟为 0，API 无法读写正本。"
+
+  - name: compliance-kg-pipeline
+    rules:
+      - alert: ComplianceJobBacklog
+        expr: sum(job_queue_depth{status="QUEUED"}) > 50
+        for: 10m
+        labels:
+          severity: warning
+          service: compliance-kg-worker
+        annotations:
+          summary: "解析/筛查任务积压（QUEUED > 50 持续 10 分钟）"
+          description: "Worker 处理能力不足或任务持续失败；检查 worker 进程、失败任务与解析耗时。"
+
+      - alert: ComplianceGraphWriteFailures
+        expr: increase(graph_write_failures_total[15m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: compliance-kg-worker
+        annotations:
+          summary: "图谱写入失败"
+          description: "过去 15 分钟出现图谱投影失败（audit_logs: graph.write.failed），任务会回退为 FAILED。"
+
+      - alert: ComplianceJobFailureSpike
+        expr: increase(job_failures_total[15m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+          service: compliance-kg-worker
+        annotations:
+          summary: "任务失败数激增"
+          description: "15 分钟内失败任务超过 10 个，请检查异常队列与依赖服务。"
+
+  - name: compliance-kg-http
+    rules:
+      - alert: ComplianceHttpErrorRateHigh
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          service: compliance-kg-api
+        annotations:
+          summary: "HTTP 5xx 错误率超过 5%"
+          description: "查看结构化日志中的 traceId 与 errorCode 定位具体请求链路。"
+
+      - alert: ComplianceHttpLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 2
+        for: 10m
+        labels:
+          severity: warning
+          service: compliance-kg-api
+        annotations:
+          summary: "接口 P95 延迟超过 2s"
+          description: "结合压测脚本 scripts/loadtest_task7.py 复现并定位慢查询。"
+
+  - name: compliance-kg-reports
+    rules:
+      - alert: ComplianceReportExportFailures
+        expr: increase(report_export_failures_total[15m]) > 3
+        for: 5m
+        labels:
+          severity: warning
+          service: compliance-kg-api
+        annotations:
+          summary: "报告导出失败（15 分钟超过 3 次）"
+          description: "检查导出目录磁盘、PDF 中文字体与 report_exports.error_message。"
+
+      - alert: ComplianceCitationRejectedSpike
+        expr: increase(citation_rejected_total[30m]) > 20
+        for: 10m
+        labels:
+          severity: warning
+          service: compliance-kg
+        annotations:
+          summary: "引用校验拒绝数激增"
+          description: "模型/规则证据大量未通过存在性、一致性或坐标校验，需检查解析与模型输出质量。"

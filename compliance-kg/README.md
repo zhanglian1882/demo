@@ -764,7 +764,97 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 5. **报告内容不随复核自动更新**：复核结论变化后需重新生成版本，旧版本保持冻结，
    这是审计可追溯性的要求。
 
-## 12. 相关文档
+## 12. 第八阶段：安全、运维、性能与验收
+
+### 12.1 能力范围
+
+- **OIDC + RBAC**：授权码 + PKCE（issuer/client/redirect 可配）；JWT 校验支持
+  HS256 本地测试密钥与 RS256/JWKS（需可选包 `cryptography`，本环境未安装，
+  JWKS 路径未验证）；claims 中的 `roles` / `realm_access.roles` / `groups`
+  映射为 ADMIN / AUDITOR / OPERATOR / VIEWER。
+- **权限点**：`view`、`review`、`report.generate`、`report.approve`、`report.export`、
+  `rule.manage`、`system.manage`、`document.manage`；越权统一 `403 FORBIDDEN`。
+- **双认证模式**：`AUTH_MODE=header`（默认，开发/测试：`X-Tenant-Id` + `X-Actor-Id`，
+  按 ADMIN 处理，保证既有联调与测试不受影响）与 `AUTH_MODE=token`（必须 Bearer 令牌，
+  租户与操作人来自 claims）。缺少/非法/过期令牌统一 `401` 并带 `WWW-Authenticate`。
+- **本地 Mock IdP**：`/v1/auth/authorize`（含 302 形状）、`/v1/auth/token`、
+  `/v1/auth/mock-login`、`/v1/auth/config`、`/v1/auth/me`；无公网 IdP 时用于端到端验收，
+  生产应置 `MOCK_IDP_ENABLED=false`。
+- **行级安全**：迁移 `0008_tenant_rls` 对 39 张含 `tenant_id` 的业务表启用
+  `ENABLE/FORCE ROW LEVEL SECURITY`，策略为
+  `tenant_id = current_setting('app.tenant_id', true)`；请求解析出租户后执行
+  `SET LOCAL app.tenant_id`（PostgreSQL）。`tenants` 是租户注册表，不启用 RLS（引导数据）。
+- **审计扩展**：登录成功/失败、令牌签发/拒绝、用户创建/更新、角色变更、导出与下载、
+  规则版本创建/状态变更统一写 `audit_logs`；审计日志查询支持动作/操作人/对象/时间过滤。
+- **结构化日志**：每个请求生成或透传 `X-Trace-Id`，JSON Lines 日志带 `traceId`，
+  审计 `detail.traceId` 同步记录，可串联日志与审计。
+- **可观测性**：`/metrics` 输出 Prometheus 文本指标：HTTP 请求数/延迟/错误、
+  任务队列深度、解析耗时直方图、引用校验拒绝数、图谱写入失败、导出失败、
+  数据库/图库可用性；告警规则见 `infra/monitoring/alerts.yml`。
+- **系统管理**：`/v1/admin/users`、`/v1/admin/roles`、`/v1/admin/audit-logs`、
+  `/v1/system/info`，前端新增 `/login` 与 `/admin` 页面。
+
+### 12.2 迁移与配置
+
+`0008_tenant_rls`：
+
+- `document_versions.parse_duration_ms`（解析耗时，供 `/metrics` 聚合）；
+- PostgreSQL：39 张业务表 `ENABLE/FORCE ROW LEVEL SECURITY` + `tenant_isolation` 策略；
+- SQLite：没有 RLS，只执行列变更；隔离仍由仓储层保证（不宣称 RLS 已验证）。
+
+关键环境变量（完整见 `.env.example`）：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `AUTH_MODE` | `header` | `header`（开发）或 `token`（OIDC + RBAC） |
+| `OIDC_ISSUER` | `http://127.0.0.1:8000/v1/auth` | 令牌 issuer |
+| `OIDC_CLIENT_ID` / `OIDC_REDIRECT_URI` | `compliance-kg-web` / `http://127.0.0.1:5173/auth/callback` | 授权码流程注册值 |
+| `OIDC_AUDIENCE` | `compliance-kg-api` | 令牌 audience |
+| `OIDC_LOCAL_SECRET` | 本地测试密钥 | HS256 验签密钥（生产必须替换） |
+| `OIDC_JWKS_URI` | 空 | 配置后启用 RS256/JWKS（需 `cryptography`） |
+| `MOCK_IDP_ENABLED` | `true` | 本地 Mock IdP 开关（生产关闭） |
+| `METRICS_ENABLED` | `true` | `/metrics` 指标采集开关 |
+| `LOG_FORMAT` | `json` | `json` / `text` |
+
+### 12.3 压测结果（2026-12-16，本次执行环境）
+
+- 环境：Linux 6.18.5 x86_64，5 vCPU，Python 3.13.5；单进程 uvicorn；
+  SQLite（WAL，busy_timeout=15s）；memory 图后端；单 Worker；无 Docker/PostgreSQL/Neo4j。
+- 脚本：`scripts/loadtest_task7.py`（自动引导租户/项目，并发生成内容不同的 DOCX 上传）。
+- 命令：
+
+```bash
+python scripts/loadtest_task7.py --base-url http://127.0.0.1:8000 \
+  --review-requests 100 --review-concurrency 100 \
+  --parse-requests 20 --parse-concurrency 20 \
+  --timeout 240 --job-timeout 400 --json-out var/loadtest-task7.json
+```
+
+| 负载 | 并发 | 完成/请求 | 错误率 | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|
+| 复核列表查询 `GET /v1/projects/{id}/review/items` | 100 | 100/100 | 0% | 495.7 ms | 589.6 ms | 594.2 ms |
+| 解析提交 `POST /v1/projects/{id}/documents` | 20 | 20/20（12 成功入队，8 个 HTTP 500） | **40%** | 15,322.9 ms | 120,661.0 ms | 120,687.7 ms |
+| 解析任务端到端（入队→终态） | — | 12/12 成功 | 0% | 120,946.5 ms | 121,439.0 ms | 121,447.6 ms |
+
+结论：**复核查询达到 100 并发目标；解析 20 并发未达标**。瓶颈是 SQLite 单写者：
+并发上传在“读事务升级为写事务”时返回 `database is locked`（8/20 为 500），
+且写锁排队导致成功请求的 p95 拉长到约 120s。Worker 侧已加入锁冲突重试（不会因
+`database is locked` 退出），12 个入队任务全部成功。生产正本为 PostgreSQL 16，
+具备并发写能力，但本环境无 Docker/PostgreSQL，**未在 PG 上复测，不能据此宣称达标**。
+
+### 12.4 已知限制（第八阶段）
+
+1. **RS256/JWKS 未验证**：环境未安装 `cryptography`，仅验证了 HS256 与
+   “未配置 JWKS 时明确报错”；接入真实 IdP 前需安装可选依赖并补测。
+2. **RLS 仅离线 DDL 校验**：无 PostgreSQL，无法验证策略在真实 PG 上生效；
+   SQLite 下 `apply_tenant_setting` 明确返回 False，隔离由仓储层保证。
+3. **Mock IdP 为进程内存状态**：授权码不跨进程/不持久化，仅用于本地验收。
+4. **审计日志无哈希链**：只增不改靠应用层约束，防篡改留待后续。
+5. **指标为进程内 + 数据库聚合**：多副本 API 需要 Prometheus 侧按实例聚合；
+   解析耗时直方图来自数据库中的 `parse_duration_ms`。
+6. **压测瓶颈**：SQLite 并发写是本次唯一未达标项，结论与数据均已如实记录。
+
+## 13. 相关文档
 
 - [架构说明](docs/architecture/overview.md)
 - [接口清单](docs/api/rest.md)
@@ -777,3 +867,5 @@ curl -s $API/v1/findings/<findingId>/trace -H "X-Tenant-Id: $TA"
 - [第五阶段验收记录](docs/acceptance/stage5.md)
 - [第六阶段验收记录](docs/acceptance/stage6.md)
 - [第七阶段验收记录](docs/acceptance/stage7.md)
+- [第八阶段验收记录](docs/acceptance/stage8.md)
+- [最终验收矩阵（20 个核心场景）](docs/acceptance/final.md)

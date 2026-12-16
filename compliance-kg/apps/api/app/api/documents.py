@@ -19,6 +19,7 @@ from app.deps import (
     get_session,
     get_settings_dep,
     get_store,
+    require_permission,
     require_tenant,
 )
 from app.errors import ApiError
@@ -114,7 +115,7 @@ async def upload_document(
     document_id: str | None = Form(
         default=None, alias="documentId", description="追加为新版本时传入已有文档 ID"
     ),
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("document.manage")),
     session: Session = Depends(get_session),
     store: ObjectStore = Depends(get_store),
     settings: Settings = Depends(get_settings_dep),
@@ -365,7 +366,7 @@ def get_clause(
 def retry_version(
     document_id: str,
     version_id: str,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("document.manage")),
     session: Session = Depends(get_session),
 ) -> UploadAccepted:
     documents_repo = DocumentRepository(session, ctx.tenant_id)

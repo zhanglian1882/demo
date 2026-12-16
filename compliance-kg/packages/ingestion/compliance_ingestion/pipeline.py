@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -45,6 +46,10 @@ from compliance_quality.store import (
 
 class PipelineError(Exception):
     """流水线失败（不可恢复的输入问题或环境问题）。"""
+
+
+class GraphProjectionError(PipelineError):
+    """图谱投影失败（图库不可用或写入异常）；任务失败并单独审计，用于告警指标。"""
 
 
 class QualityGateBlocked(PipelineError):
@@ -179,6 +184,7 @@ def run_pipeline(
         raise PipelineError(f"读取对象存储失败: {type(exc).__name__}: {exc}") from exc
 
     # 2) 解析
+    parse_started = time.perf_counter()
     parsed = parse_document(data, version.original_filename, version.mime_type)
 
     # 3) 条款切分（先清空本版本旧条款，保证重试幂等）
@@ -186,6 +192,8 @@ def run_pipeline(
     nodes = split_clauses(parsed, document_id=document.id)
     rows = build_rows(nodes)
     clauses = clauses_repo.bulk_create(version, rows)
+    # 解析耗时（读文件 → 解析 → 条款切分），写入版本供 /metrics 聚合
+    parse_duration_ms = int((time.perf_counter() - parse_started) * 1000)
 
     # 4) 规则抽取（确定性，不调用模型）
     extractor = RuleExtractor()
@@ -309,22 +317,27 @@ def run_pipeline(
     triples_repo.bulk_create(triple_rows)
 
     # 7) 图谱投影：文档投影 + 批次融合结果（ProjectEntity）
-    projection = project_document(
-        graph,
-        tenant_id=tenant_id,
-        document=document,
-        version=version,
-        clauses=clauses,
-        entities=all_hits,
-        fused_triples=fusion.triples,
-    )
-    batch_projection = project_batch(
-        graph,
-        tenant_id=tenant_id,
-        project_id=document.project_id,
-        batch=batch,
-        fusion=fusion,
-    )
+    try:
+        projection = project_document(
+            graph,
+            tenant_id=tenant_id,
+            document=document,
+            version=version,
+            clauses=clauses,
+            entities=all_hits,
+            fused_triples=fusion.triples,
+        )
+        batch_projection = project_batch(
+            graph,
+            tenant_id=tenant_id,
+            project_id=document.project_id,
+            batch=batch,
+            fusion=fusion,
+        )
+    except Exception as exc:
+        raise GraphProjectionError(
+            f"图谱投影失败: {type(exc).__name__}: {exc}"
+        ) from exc
 
     # 8) 收尾：版本状态、批次状态与文档当前版本
     versions.mark(
@@ -334,6 +347,7 @@ def run_pipeline(
         paragraph_count=parsed.paragraph_count,
         clause_count=len(clauses),
         parser=parsed.parser,
+        parse_duration_ms=parse_duration_ms,
     )
     BuildBatchRepository(session, tenant_id).update(batch, status="PROJECTED")
     DocumentRepository(session, tenant_id).set_current_version(document, version.id)
@@ -348,6 +362,7 @@ def run_pipeline(
         "parser": parsed.parser,
         "pageCount": parsed.page_count,
         "paragraphCount": parsed.paragraph_count,
+        "parseDurationMs": parse_duration_ms,
         "clauseCount": len(clauses),
         "deletedClausesBeforeRetry": deleted,
         "entityCount": len(entities),

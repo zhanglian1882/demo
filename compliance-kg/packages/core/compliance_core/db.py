@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -18,13 +18,32 @@ def is_sqlite(url: str) -> bool:
     return url.startswith("sqlite")
 
 
+def _apply_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
+    """开发/测试用 SQLite 的并发缓解：WAL + 忙等待。
+
+    生产正本是 PostgreSQL 16。SQLite 只有一个写者，默认的"读事务升级为写事务"
+    在并发下仍可能返回 database is locked；这里只做 WAL 与 busy_timeout 缓解，
+    不能替代 PostgreSQL 的并发能力（压测瓶颈已在验收文档如实记录）。
+    """
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=15000")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+    finally:
+        cursor.close()
+
+
 def create_db_engine(url: str, *, echo: bool = False) -> Engine:
     kwargs: dict = {"echo": echo, "future": True, "pool_pre_ping": True}
     if is_sqlite(url):
         kwargs["connect_args"] = {"check_same_thread": False}
         if ":memory:" in url:
             kwargs["poolclass"] = StaticPool
-    return create_engine(url, **kwargs)
+    engine = create_engine(url, **kwargs)
+    if is_sqlite(url) and ":memory:" not in url:
+        event.listen(engine, "connect", _apply_sqlite_pragmas)
+    return engine
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:

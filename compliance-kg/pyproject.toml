@@ -47,6 +47,7 @@ packages = [
     "compliance_retrieval",
     "compliance_screening",
     "compliance_operations",
+    "compliance_security",
     "app",
     "app.api",
     "worker",
@@ -66,6 +67,7 @@ compliance_quality = "packages/quality/compliance_quality"
 compliance_retrieval = "packages/retrieval/compliance_retrieval"
 compliance_screening = "packages/screening/compliance_screening"
 compliance_operations = "packages/operations/compliance_operations"
+compliance_security = "packages/security/compliance_security"
 app = "apps/api/app"
 "app.api" = "apps/api/app/api"
 worker = "apps/worker/worker"

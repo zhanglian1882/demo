@@ -62,6 +62,23 @@ class Settings:
     max_upload_bytes: int = 50 * 1024 * 1024
     # 仅当 GRAPH_BACKEND=memory 时生效：桩数据的落盘路径，便于 API 与 Worker 共享；生产必须用 Neo4j
     memory_graph_path: Path | None = field(default=REPO_ROOT / "var" / "memory-graph.json")
+    # ---- 安全：认证与授权（Task 7）----
+    # header=开发/测试模式（X-Tenant-Id + X-Actor-Id，角色按 admin 处理）；token=OIDC + RBAC
+    auth_mode: str = "header"
+    oidc_issuer: str = "http://127.0.0.1:8000/v1/auth"
+    oidc_client_id: str = "compliance-kg-web"
+    oidc_redirect_uri: str = "http://127.0.0.1:5173/auth/callback"
+    oidc_audience: str = "compliance-kg-api"
+    # 配置后启用 RS256/JWKS 校验（需要可选包 cryptography）；留空则用本地 HS256 测试密钥
+    oidc_jwks_uri: str = ""
+    oidc_local_secret: str = "compliance-kg-local-test-secret"
+    oidc_token_ttl: int = 3600
+    oidc_clock_skew: int = 30
+    # 本地 Mock IdP（无公网 IdP 时用于端到端演示）
+    mock_idp_enabled: bool = True
+    # ---- 可观测性 ----
+    metrics_enabled: bool = True
+    log_format: str = "json"
 
 
 @lru_cache(maxsize=1)
@@ -98,4 +115,16 @@ def get_settings() -> Settings:
             if _env("MEMORY_GRAPH_PATH", "var/memory-graph.json")
             else None
         ),
+        auth_mode=_env("AUTH_MODE", "header").lower(),
+        oidc_issuer=_env("OIDC_ISSUER", "http://127.0.0.1:8000/v1/auth"),
+        oidc_client_id=_env("OIDC_CLIENT_ID", "compliance-kg-web"),
+        oidc_redirect_uri=_env("OIDC_REDIRECT_URI", "http://127.0.0.1:5173/auth/callback"),
+        oidc_audience=_env("OIDC_AUDIENCE", "compliance-kg-api"),
+        oidc_jwks_uri=_env("OIDC_JWKS_URI", ""),
+        oidc_local_secret=_env("OIDC_LOCAL_SECRET", "compliance-kg-local-test-secret"),
+        oidc_token_ttl=int(_env("OIDC_TOKEN_TTL", "3600")),
+        oidc_clock_skew=int(_env("OIDC_CLOCK_SKEW", "30")),
+        mock_idp_enabled=_env("MOCK_IDP_ENABLED", "true").lower() in {"1", "true", "yes"},
+        metrics_enabled=_env("METRICS_ENABLED", "true").lower() in {"1", "true", "yes"},
+        log_format=_env("LOG_FORMAT", "json").lower(),
     )

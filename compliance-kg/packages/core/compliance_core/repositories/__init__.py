@@ -62,6 +62,7 @@ from compliance_core.repositories.retrieval import (
     ScreeningRunRepository,
 )
 from compliance_core.repositories.tenants import TenantRepository
+from compliance_core.repositories.users import UserRepository
 
 __all__ = [
     "AuditLogRepository",
@@ -104,5 +105,6 @@ __all__ = [
     "TenantRepository",
     "TenantScopedRepository",
     "TripleRepository",
+    "UserRepository",
     "ValidationReportRepository",
 ]

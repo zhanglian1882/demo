@@ -23,6 +23,7 @@ from compliance_core.repositories import (
 )
 from compliance_ingestion.objectstore import ObjectStore
 from compliance_ingestion.pipeline import (
+    GraphProjectionError,
     PipelineError,
     QualityGateBlocked,
     run_pipeline,
@@ -104,6 +105,26 @@ def handle_ingestion_pipeline(ctx: JobContext) -> dict[str, Any]:
             error_message=f"QUALITY_GATE_BLOCKED: {exc}",
         )
         raise PipelineError(f"QUALITY_GATE_BLOCKED: {exc}") from exc
+    except GraphProjectionError as exc:
+        # 图谱写入失败单独审计：/metrics 的 graph_write_failures_total 与告警规则依赖该动作
+        versions.mark(
+            version, parse_status="FAILED", error_message=f"{type(exc).__name__}: {exc}"
+        )
+        from compliance_core.repositories import BuildBatchRepository
+
+        batch_repo = BuildBatchRepository(ctx.session, tenant_id)
+        batch = batch_repo.latest_for_version(version.id)
+        if batch is not None and batch.status in {"RECEIVED", "PASSED"}:
+            batch_repo.update(
+                batch, status="FAILED", error_message=f"{type(exc).__name__}: {exc}"
+            )
+        AuditLogRepository(ctx.session, tenant_id).record(
+            action="graph.write.failed",
+            object_type="DocumentVersion",
+            object_id=version.id,
+            detail={"documentId": document.id, "error": str(exc)[:500]},
+        )
+        raise PipelineError(f"GRAPH_PROJECTION_FAILED: {exc}") from exc
     except Exception as exc:
         versions.mark(
             version, parse_status="FAILED", error_message=f"{type(exc).__name__}: {exc}"

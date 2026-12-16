@@ -17,6 +17,8 @@ import logging
 import time
 from typing import Any
 
+from sqlalchemy.exc import OperationalError
+
 from compliance_core.config import Settings, get_settings
 from compliance_core.db import create_db_engine, create_session_factory
 from compliance_core.enums import JobStatus
@@ -39,7 +41,14 @@ def process_one(
     session = session_factory()
     try:
         queue = JobQueue(session)
-        job = queue.claim_next()
+        try:
+            job = queue.claim_next()
+        except OperationalError:
+            # 开发/测试用的 SQLite 是单写者：并发写时靠 busy_timeout 等待，
+            # 仍锁冲突则回滚并等下一轮轮询，不能让 Worker 进程直接退出。
+            session.rollback()
+            logger.warning("database busy while claiming job; retry after poll interval")
+            return False
         if job is None:
             return False
         # 先提交 RUNNING，避免 Worker 崩溃时任务永远停留在 QUEUED 却已被占用
@@ -89,6 +98,10 @@ def process_one(
         )
         session.commit()
         return True
+    except OperationalError:
+        session.rollback()
+        logger.warning("database busy while processing job; retry after poll interval")
+        return False
     except Exception:
         session.rollback()
         raise

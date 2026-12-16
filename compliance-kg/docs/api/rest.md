@@ -652,7 +652,50 @@ embeddingProvider/isModel/diagnostics`）。
   口径：默认取最近一次筛查运行；规则命中按融合结论的 `ruleFindingIds` 去重；
   误报率 = 误报 / 已复核（确认 + 误报）；一致性 = `ALIGNED` / 融合结论总数。
 
-## 16. 尚未提供的接口
+## 16. 认证、系统管理与运维接口
+
+### 16.1 认证模式
+
+- `AUTH_MODE=header`（默认）：业务接口使用 `X-Tenant-Id` 与 `X-Actor-Id`，
+  后端按 ADMIN 处理；用于开发/测试。
+- `AUTH_MODE=token`：业务接口必须携带 `Authorization: Bearer <JWT>`；
+  租户、操作人与角色来自令牌 claims。缺失/非法/过期返回 `401`（带
+  `WWW-Authenticate: Bearer`），权限不足返回 `403 FORBIDDEN`。
+
+### 16.2 认证端点
+
+- `GET /v1/auth/config`：认证配置（模式、issuer、clientId、redirectUri、audience、
+  mockIdpEnabled、demoUsers），前端登录页使用。
+- `POST /v1/auth/authorize` / `GET /v1/auth/authorize`：Mock IdP 授权端点，
+  校验 `clientId/redirectUri/codeChallenge`（PKCE，S256）后返回授权码。
+- `GET /v1/auth/authorize-redirect`：302 形状，跳转
+  `redirect_uri?code=...&state=...`。
+- `POST /v1/auth/token`：`{code, codeVerifier, clientId?, redirectUri?}` 换取令牌；
+  verifier 不匹配、授权码重放或过期返回 `400 INVALID_GRANT`。
+- `POST /v1/auth/mock-login`：`{tenantId, subject, roles[], email?, name?}` 直接签发令牌
+  （本地 Mock IdP，生产关闭）。
+- `GET /v1/auth/me`：当前主体、租户、角色、权限点与认证模式。
+
+令牌 claims：`iss/sub/aud/exp/iat/nbf/jti/tenant_id/roles/scope/auth_source`。
+
+### 16.3 系统管理（需要 `system.manage`）
+
+- `GET /v1/admin/users?limit=&offset=`：用户列表（租户隔离）。
+- `POST /v1/admin/users`：创建用户；未知角色 `422 INVALID_ROLE`，邮箱重复 `409`。
+- `PATCH /v1/admin/users/{userId}`：修改角色或启用状态；角色变更写 `auth.role.changed`。
+- `GET /v1/admin/roles`：内置角色与权限点。
+- `GET /v1/admin/audit-logs?action=&actorId=&objectType=&since=&until=&limit=&offset=`：
+  审计日志查询；跨租户不可见。
+- `GET /v1/system/info`：认证模式、数据库类型、图后端、指标与 Mock IdP 开关。
+
+### 16.4 运维端点
+
+- `GET /metrics`：Prometheus 文本指标（无需租户上下文，运维专用）。
+- `GET /healthz` / `GET /readyz`：存活/就绪探针（`/readyz` 真实探测数据库与图存储）。
+
+响应头统一返回 `X-Trace-Id`；结构化日志与审计 `detail.traceId` 使用同一个值。
+
+## 17. 尚未提供的接口
 
 真实向量模型（BGE 等）、公网大模型、OpenSearch 真实索引仍未接入；
 跨运行全局归并与跨租户共享报告未实现。PDF 中文字体暂未嵌入（见 15.4），

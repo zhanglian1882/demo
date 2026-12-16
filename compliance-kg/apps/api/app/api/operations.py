@@ -14,6 +14,7 @@ from app.deps import (
     TenantContext,
     get_session,
     get_settings_dep,
+    require_permission,
     require_tenant,
 )
 from app.errors import ApiError
@@ -161,7 +162,7 @@ def list_review_items(
     requires_review: bool | None = Query(default=None, alias="requiresReview"),
     limit: int = Query(default=100, ge=1, le=300),
     offset: int = Query(default=0, ge=0),
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("view")),
     session: Session = Depends(get_session),
 ) -> list[ReviewItemOut]:
     _require_project(session, ctx.tenant_id, project_id)
@@ -189,7 +190,7 @@ def list_review_items(
 )
 def get_review_item(
     finding_id: str,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("view")),
     session: Session = Depends(get_session),
 ) -> ReviewTargetDetailOut:
     finding = _fused(session, ctx.tenant_id, finding_id)
@@ -206,7 +207,7 @@ def get_review_item(
 def review_action(
     finding_id: str,
     payload: ReviewActionIn,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("review")),
     session: Session = Depends(get_session),
 ) -> ReviewActionOut:
     finding = _fused(session, ctx.tenant_id, finding_id)
@@ -247,7 +248,7 @@ def review_action(
 def review_batch(
     project_id: str,
     payload: ReviewBatchIn,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("review")),
     session: Session = Depends(get_session),
 ) -> ReviewBatchOut:
     _require_project(session, ctx.tenant_id, project_id)
@@ -326,7 +327,7 @@ def list_report_templates(
 def create_report(
     project_id: str,
     payload: ReportCreateIn,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("report.generate")),
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings_dep),
 ) -> ReportDetailOut:
@@ -374,7 +375,7 @@ def list_reports(
     report_type: str | None = Query(default=None, alias="reportType"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("view")),
     session: Session = Depends(get_session),
 ) -> list[ReportOut]:
     _require_project(session, ctx.tenant_id, project_id)
@@ -396,7 +397,7 @@ def list_reports(
 )
 def get_report(
     report_id: str,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("view")),
     session: Session = Depends(get_session),
 ) -> ReportDetailOut:
     report = _report(session, ctx.tenant_id, report_id)
@@ -410,7 +411,7 @@ def get_report(
 )
 def create_report_version(
     report_id: str,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("report.generate")),
     session: Session = Depends(get_session),
 ) -> ReportDetailOut:
     report = _report(session, ctx.tenant_id, report_id)
@@ -509,7 +510,7 @@ def compare_report_versions(
 def submit_report_review(
     report_id: str,
     payload: ReportOpinionIn | None = None,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("report.generate")),
     session: Session = Depends(get_session),
 ) -> ReportDetailOut:
     report = _report(session, ctx.tenant_id, report_id)
@@ -577,7 +578,7 @@ def _decide(
 def review_report(
     report_id: str,
     payload: ReportStatusActionIn,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("report.approve")),
     session: Session = Depends(get_session),
 ) -> ReportDetailOut:
     report = _report(session, ctx.tenant_id, report_id)
@@ -600,7 +601,7 @@ def review_report(
 def approve_report(
     report_id: str,
     payload: ReportStatusActionIn,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("report.approve")),
     session: Session = Depends(get_session),
 ) -> ReportDetailOut:
     report = _report(session, ctx.tenant_id, report_id)
@@ -631,7 +632,7 @@ def _export_root(settings: Settings) -> Path:
 def export_report(
     report_id: str,
     payload: ReportExportIn,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("report.export")),
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings_dep),
 ) -> ReportExportOut:
@@ -784,7 +785,7 @@ def list_exports(
     export_status: str | None = Query(default=None, alias="status"),
     limit: int = Query(default=100, ge=1, le=300),
     offset: int = Query(default=0, ge=0),
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("view")),
     session: Session = Depends(get_session),
 ) -> list[ReportExportOut]:
     _require_project(session, ctx.tenant_id, project_id)
@@ -805,7 +806,7 @@ def list_exports(
 )
 def download_export(
     export_id: str,
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("report.export")),
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings_dep),
 ):
@@ -852,7 +853,7 @@ def get_operations_stats(
     project_id: str,
     run_id: str | None = Query(default=None, alias="runId"),
     top_n: int = Query(default=10, ge=1, le=50, alias="topN"),
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("view")),
     session: Session = Depends(get_session),
 ) -> OperationsStatsOut:
     _require_project(session, ctx.tenant_id, project_id)
@@ -879,7 +880,7 @@ def get_operations_stats(
 def review_summary(
     project_id: str,
     run_id: str | None = Query(default=None, alias="runId"),
-    ctx: TenantContext = Depends(require_tenant),
+    ctx: TenantContext = Depends(require_permission("view")),
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
     _require_project(session, ctx.tenant_id, project_id)
