@@ -870,3 +870,4 @@ python scripts/loadtest_task7.py --base-url http://127.0.0.1:8000 \
 - [第八阶段验收记录](docs/acceptance/stage8.md)
 - [最终验收矩阵（20 个核心场景）](docs/acceptance/final.md)
 - [同类开源项目对标与差距分析（P0/P1/P2 路线图）](docs/analysis/oss-benchmark.md)
+- [知识图谱入门指南（概念 → 链路 → 代码阅读 → 动手实验）](docs/learning/knowledge-graph-guide.md)
